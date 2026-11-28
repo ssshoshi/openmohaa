@@ -752,6 +752,11 @@ class Beach(Zone):
             x = self.X(self.SAND + 40)
             static(m, "static/barbwire_tetra_post.tik", x, y, g(x, y) - 2, self.rnd.randrange(360))
         self.scatter(g, ["static/bush_full.tik", "static/bush_sparseshrub.tik"], 12, 900, -1000, self.BLUFF - 200, 1000, spacing=200)
+        # a shallow bowl alone hardly reads from eye height: churned dark
+        # earth in each crater, out over its lip
+        for k, (cu, cy, r, d) in enumerate(self.CRATERS):
+            shader = OVERLAYS.splat("ddaydark/rubbledark", 512, k % 3)
+            m.add([splat_patch(g, self.X(cu), cy, r * 2.4, self.rnd.uniform(0, 360), shader)])
 
     def sea(self, m):
         xa, xb = sorted((self.X(self.SHORE - 200), self.X(OUTER - INNER)))

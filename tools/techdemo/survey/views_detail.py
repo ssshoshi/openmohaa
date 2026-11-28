@@ -14,7 +14,7 @@ SPOTS = [
     ("bocage spire from the lane", -5084, -2100, 193, -8),
     ("town, the shelled house's rubble", 5500, -2550, 40, 5),
     ("town, past the pass's ridge ends", 4622, -2960, 135, 3),
-    ("beach, a crater on the bluff", 4100, 100, 306, 10),
+    ("beach, craters on the sand, over the wire", 6300, 520, 182, 14),
 ]
 def floor(x, y):
     z = 1400

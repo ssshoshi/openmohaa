@@ -173,16 +173,23 @@ So a base course is tall: 128–224, a storey's worth, not a 40-unit kerb. A
      `ddaydark/rubbledark` brushes. The retail `rubble_*pile` models have
      no animation file, don't load, and took the game down with them.
 7. Where a pass cut a ridge, the ridge ended in a steep nose over 320
-   units: lone cones of rock either side of every pass (town). **Fixed:**
-   the ridges come down over 640.
+   units: lone cones of rock either side of every pass (town). 640 still
+   left cones. **Fixed:** the ridges come down over 960, as long spurs.
 8. Nothing stood out to steer by. **Fixed:** the bocage chapel has a
-   stone tower with a belfry and a shingled spire, about 860 high.
+   stone tower with a belfry and a shingled spire, about 1200 high. At 860
+   it reached only the oaks' crowns: a landmark has to clear the tallest
+   trees round it by a good margin.
 9. The beach was smooth. **Fixed:** shell craters 450-600 across with a
-   thrown-up lip on the bluff and the sand.
-10. Still to do, in order of what the shots show:
+   thrown-up lip on the bluff and the sand. A bowl 40-56 deep hardly shows
+   from eye height, so each crater also gets a splat of dark churned earth
+   (`ddaydark/rubbledark`).
+10. Every ridge drew as rock. The ridges are 576 high over a 448 half
+    width, so the flanks reach nearly 2:1, steeper than any rock threshold.
+    **Fixed** (`Zone.is_rock`): a steep slope is rock only where a slow
+    outcrop field says so (about 28% of it), or where it is nearly a cliff.
+    The rest keeps the zone's grass or snow, as retail's hills do.
+11. Still to do, in order of what the shots show:
     - snow drifts against walls;
-    - most ridges are steep enough to draw as rock; retail's surrounding
-      hills are mostly grass or snow, with rock where it breaks out;
     - barbed wire along the fence tops;
     - one sky per zone (not possible in one map; sky and sun are global).
 
