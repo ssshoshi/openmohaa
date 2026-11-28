@@ -47,9 +47,9 @@ RIDGE_H = 576
 RIDGE_W = 448
 EDGE_H = 416
 PASS_HALF = 176
-# a ridge comes down to a pass over this much (320 left lone steep cones
-# at the ends of the ridges either side of a pass)
-PASS_RAMP = 640
+# a ridge comes down to a pass over this much (320, then 640, left lone
+# steep cones at the ends of the ridges either side of a pass)
+PASS_RAMP = 960
 
 WATER_Z = -40
 
@@ -139,8 +139,22 @@ class Zone:
                     return True
         return False
 
+    def outcrop(self, x, y):
+        """-1..1, slowly varying: where rock breaks out of a hillside."""
+        k = self.seed * 0.37
+        return (0.6 * math.sin(x / 330 + k) * math.sin(y / 290 + 1.7 * k)
+                + 0.4 * math.sin((x + 0.6 * y) / 170 + 0.3 * k))
+
+    def is_rock(self, x, y, slope):
+        """Retail hills are grass or snow with rock where it breaks out, not
+        rock wherever it is steep: a steep slope is rock only in an outcrop,
+        or where it is nearly a cliff."""
+        if slope <= self.rock_slope:
+            return False
+        return slope > 2.4 * self.rock_slope or self.outcrop(x, y) > 0.25
+
     def tex(self, x, y, h, slope):
-        if slope > self.rock_slope:
+        if self.is_rock(x, y, slope):
             return T(self.rock, density=kit.ROCK_DENSITY)
         if self.road_tex and self.near_road(x, y, 40):
             return T(self.verge, density=kit.GROUND_DENSITY)
@@ -552,20 +566,21 @@ class Bocage(Zone):
 
     def spire(self, m):
         """A square stone tower against the chapel's far gable, a louvred
-        belfry near its top and a shingled spire, about 860 high in all."""
+        belfry near its top and a shingled spire, about 1200 high in all:
+        at 860 it reached only the oaks' crowns."""
         x1, y1, x2, y2 = self.tower
         # on the chapel's floor level, so the two meet
         z = self.pad_z(self.church)
         st = Style("general_structure/church_exterior_flat", base="general_structure/church_exterior_low", base_h=136,
                    roof="general_structure/church_exterior_top", sill="general_structure/jh_conc512b", band="general_structure/jh_conc512b")
-        top = kit.block(m, x1, y1, x2, y2, z, st, storeys=3, storey_h=176, parapet=0,
-                        windows=("general_structure/shutter", 44, 112, 40, 128), sides="nsew", rows=[2])
+        top = kit.block(m, x1, y1, x2, y2, z, st, storeys=4, storey_h=176, parapet=0,
+                        windows=("general_structure/shutter", 44, 112, 40, 128), sides="nsew", rows=[3])
         ov = 10
         roof = T("general_structure/shingleornsml1", density=kit.OUTSIDE_DENSITY)
         eave = box6((x1 - ov, y1 - ov, top), (x2 + ov, y2 + ov, top + 8), T("general_structure/jh_conc512b"))
         cx, cy = (x1 + x2) / 2, (y1 + y2) / 2
         verts = [(x1 - ov, y1 - ov, top + 8), (x2 + ov, y1 - ov, top + 8), (x2 + ov, y2 + ov, top + 8), (x1 - ov, y2 + ov, top + 8),
-                 (cx, cy, top + 8 + 330)]
+                 (cx, cy, top + 8 + 480)]
         sp = kit.hull(verts, [((0, 1, 2), CAULK), ((0, 1, 4), roof), ((1, 2, 4), roof), ((2, 3, 4), roof), ((3, 0, 4), roof)])
         m.add([eave, sp])
 
@@ -681,7 +696,7 @@ class Beach(Zone):
 
     def tex(self, x, y, h, slope):
         u = abs(x) - INNER
-        if slope > 1.1:
+        if slope > 1.1 and self.is_rock(x, y, slope):
             return T(self.rock, density=kit.ROCK_DENSITY)
         if u < self.BLUFF + 200 and h > 60:
             return T("wilderness/m3l3grass_1rough", density=kit.GROUND_DENSITY)
@@ -759,6 +774,27 @@ class Town(Zone):
     splats = (("brest/mud_set1", 22, 320, 640), ("wilderness/m3l3grass_1", 12, 384, 640))
     road_tex = "central_europe/small_cobble"
 
+    def rubble(self, m, g, x, y, r, h):
+        """A rubble mound: an irregular frustum of broken stone, its foot sunk
+        in the ground and its top a smaller, tilted, turned copy of it."""
+        t = T("ddaydark/rubbledark")
+        a0 = self.rnd.uniform(0, math.pi / 2)
+        base, top = [], []
+        for k in range(5):
+            a = a0 + k * 2 * math.pi / 5 + self.rnd.uniform(-0.25, 0.25)
+            rk = r * self.rnd.uniform(0.8, 1.15)
+            bx, by = x + rk * math.cos(a), y + rk * math.sin(a)
+            base.append((round(bx, 1), round(by, 1), round(g(bx, by) - 12, 1)))
+            tr = rk * self.rnd.uniform(0.25, 0.4)
+            tx, ty = x + tr * math.cos(a + 0.3), y + tr * math.sin(a + 0.3)
+            top.append((round(tx, 1), round(ty, 1), round(g(x, y) + h * self.rnd.uniform(0.75, 1.0), 1)))
+        v = base + top
+        faces = [((0, 1, 2), CAULK), ((5, 6, 7), t)]
+        for k in range(5):
+            faces.append(((k, (k + 1) % 5, 5 + k), t))
+        m.add([kit.hull(v, faces)])
+        self.keep.append((x - r, y - r, x + r, y + r))
+
     def plan(self):
         self.passes = [("mid", -2400), ("n", 5528)]
         self.roads = [([self.P(0, -2400), self.P(900, -2400), self.P(3200, -2400)], 120),
@@ -820,9 +856,9 @@ class Town(Zone):
                 # the shelled house's rubble spills into the street
                 fy = y1 - 16 if north else y2 + 16
                 d = -1 if north else 1
-                self.put("static/rubble_bigpile.tik", x1 + (x2 - x1) * 0.72, fy + d * 70, g, yaw=self.rnd.randrange(360), sink=4, check=False)
-                for f, o in ((0.45, 60), (0.9, 110), (0.62, 170)):
-                    self.put("static/rubble_smallpile.tik", x1 + (x2 - x1) * f, fy + d * o, g, yaw=self.rnd.randrange(360), sink=2, check=False)
+                # (the retail rubble_*pile models have no .skc and don't load)
+                for f, o, r, h in ((0.72, 80, 110, 46), (0.5, 60, 70, 28), (0.9, 130, 60, 20), (0.62, 180, 44, 14)):
+                    self.rubble(m, g, x1 + (x2 - x1) * f, fy + d * o, r, h)
         x1, y1, x2, y2 = self.hall
         z = self.pad_z(self.hall)
         st = Style("general_structure/plaster_wall2", inner="central_europe/interiorwall_set2chrrl", floor="interior/tiledfloor_manordark2",
@@ -1042,9 +1078,10 @@ class Band:
                 x, y = self.point(i, j)
                 if self.zone_at(y + STEP / 2) is not z:
                     continue
-                if self.slope(i, j)[0] <= z.rock_slope:
+                if not z.is_rock(x + STEP / 2, y + STEP / 2, self.slope(i, j)[0]):
                     continue
-                flat_next = any((i + di, j + dj) in self.ground.cell and self.slope(i + di, j + dj)[0] <= z.rock_slope * 0.8
+                flat_next = any((i + di, j + dj) in self.ground.cell
+                                and not z.is_rock(x + STEP * (di + 0.5), y + STEP * (dj + 0.5), self.slope(i + di, j + dj)[0])
                                 for di, dj in ((1, 0), (-1, 0), (0, 1), (0, -1)))
                 if flat_next and rnd.random() < 0.35:
                     shader = OVERLAYS.splat(z.base, 512, rnd.randrange(3))

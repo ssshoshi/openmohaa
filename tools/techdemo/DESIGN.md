@@ -169,7 +169,9 @@ So a base course is tall: 128–224, a storey's worth, not a 40-unit kerb. A
    - **Fixed:** the base is a storey's worth or most of one (fieldstone
      96 or 128 high, or a stone ground storey under timber or plaster) and
      a beam band at each floor (`Style.band`).
-   - The shelled house's rubble spills into the street.
+   - The shelled house's rubble spills into the street: low mounds of
+     `ddaydark/rubbledark` brushes. The retail `rubble_*pile` models have
+     no animation file, don't load, and took the game down with them.
 7. Where a pass cut a ridge, the ridge ended in a steep nose over 320
    units: lone cones of rock either side of every pass (town). **Fixed:**
    the ridges come down over 640.
@@ -203,4 +205,9 @@ So a base course is tall: 128–224, a storey's worth, not a 40-unit kerb. A
   - clip checks;
   - the brush-side, lightmap and shader-name limits in README.md.
 - After compiling, sweep the result (`views_techdemo.py` + `sweep.py`) and
-  look at it beside the retail sheets of the same setting.
+  look at it beside the retail sheets of the same setting. Run the sweep
+  with `FRESH=1`: a game left on the map keeps the old pak, and the shots
+  are of the old build. Rerun `views_techdemo.py` when the layout changed,
+  or the old viewpoints land on roofs.
+- Use only models that load: a model with no bounds in `prop_bounds.json`
+  may have no mesh or animation in the paks (`rubble_*pile`).

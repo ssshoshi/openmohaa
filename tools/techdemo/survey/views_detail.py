@@ -11,10 +11,10 @@ SPOTS = [
     ("norway yard, the north block", -6700, 2100, 90, 3),
     ("norway yard, the south block", -6600, 2500, 270, 3),
     ("norway road, wire poles", -4684, 2720, 211, 3),
-    ("bocage spire from the lane", -5084, -2100, 193, -4),
+    ("bocage spire from the lane", -5084, -2100, 193, -8),
     ("town, the shelled house's rubble", 5500, -2550, 40, 5),
     ("town, past the pass's ridge ends", 4622, -2960, 135, 3),
-    ("beach, a crater on the bluff", 4300, -150, 290, 8),
+    ("beach, a crater on the bluff", 4100, 100, 306, 10),
 ]
 def floor(x, y):
     z = 1400

@@ -35,6 +35,10 @@ def cam(x, y, z, p, yw):
 VF = os.environ.get("VIEWS", os.path.join(HERE, "views.json")); views = json.load(open(VF))
 MAPOF = lambda m: "m0_techdemo" if m.startswith("td_") else m
 only = sys.argv[1:] or list(views)
+if os.environ.get("FRESH"):
+    # a game left running keeps the paks it started with: after installing a
+    # new build, restart it or the shots are of the old map
+    run("stop", t=30); time.sleep(3)
 for m in only:
     tag = m.replace("/", "_")
     if os.path.exists(OUT + tag + "_sheet.jpg"): continue

@@ -245,7 +245,29 @@ def light_starts(d, mapfile, fast):
 NAME_PROBE = "m0_tdprobe"
 
 
-def drop_bad_patches(d, text, fast, log):
+def patch_key(block):
+    """A patch's shader and first row of points: names it across builds."""
+    ls = block.split("\n")
+    return ls[4].strip() + " " + ls[7].strip()
+
+
+def drop_known_patches(text, known):
+    """The map text less the patches an earlier build found MOHlight can't
+    light (saves the half-hour hunt when the same decal comes out again)."""
+    if not os.path.exists(known):
+        return text
+    bad = set(l.rstrip("\n") for l in open(known) if l.strip())
+    out, last = [], 0
+    for m_ in PATCH_RE.finditer(text):
+        if patch_key(text[m_.start():m_.end()]) in bad:
+            out.append(text[last:m_.start()])
+            last = m_.end()
+            print("  left out a patch an earlier build found MOHlight can't light")
+    out.append(text[last:])
+    return "".join(out)
+
+
+def drop_bad_patches(d, text, fast, log, known=None):
     """The map text less any patch MOHlight can't light ('Mesh lightmap
     miscount', which stops the whole light pass): found by halving the
     patches on a probe copy until one is left. A ground decal now and then
@@ -280,6 +302,9 @@ def drop_bad_patches(d, text, fast, log):
         print("  " + msg)
         with open(log, "a") as f:
             f.write(msg + "\n")
+        if known:
+            with open(known, "a") as f:
+                f.write(patch_key(text[a:b]) + "\n")
         text = text[:a] + text[b:]
 
 
@@ -315,6 +340,8 @@ def main():
     name = techdemo.NAME
     m = techdemo.build()
     text = m.text()
+    known = os.path.join(a.out, "bad_patches.txt")
+    text = drop_known_patches(text, known)
     # a face line ends in: ) texture xoff yoff rot xscale yscale ...
     print("making the ground's decal pictures from the game's textures")
     made = ground.make_textures(retail_image)
@@ -333,7 +360,7 @@ def main():
     run("Q3map.exe", ["-vis", "-v"] + fast + ["-gamedir", wg, wm], log)
     if not a.no_light:
         if not light_starts(d, mapfile, fast):
-            text = drop_bad_patches(d, text, fast, log)
+            text = drop_bad_patches(d, text, fast, log, known)
             with open(mapfile, "w") as f:
                 f.write(text)
             shutil.copy(mapfile, os.path.join(a.out, name + ".map"))
