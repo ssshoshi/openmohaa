@@ -1,3 +1,6 @@
 // Fort Schmerzen from outside: the same cold wind
 // where the wind blows to (degrees: 0 is +x, 90 +y), how hard, how gusty
 wind 290 1 1.2
+// the sky's clouds (r_skyClouds): Algiers at night (africanight): thin grey streaks drawn out on the wind, stars between
+// coverage, kind, bottom, thickness, replace, horizon, density, drift, direction, streaks
+sky 0.55 0.2 55000 45000 1 4 0.8 650 -1 2

@@ -54,6 +54,8 @@ extern const char *fallbackShader_froxel_vp;
 extern const char *fallbackShader_froxel_fp;
 extern const char *fallbackShader_pyro_vp;
 extern const char *fallbackShader_pyro_fp;
+extern const char *fallbackShader_skyclouds_vp;
+extern const char *fallbackShader_skyclouds_fp;
 extern const char *fallbackShader_ssao_vp;
 extern const char *fallbackShader_ssao_fp;
 extern const char *fallbackShader_texturecolor_vp;
@@ -354,6 +356,29 @@ static uniformInfo_t uniformsInfo[] =
 	{ "u_PyroDir",        GLSL_VEC4 },
 	{ "u_PyroView",       GLSL_VEC4 },
 	{ "u_PyroDepth",      GLSL_VEC4 },
+
+	{ "u_SkyWeatherMap",  GLSL_INT },
+	{ "u_SkyShapeMap",    GLSL_INT },
+	{ "u_SkyDetailMap",   GLSL_INT },
+	{ "u_SkyDomeMap",     GLSL_INT },
+	{ "u_SkyGradientMap", GLSL_INT },
+	{ "u_SkyDome",        GLSL_VEC4 },
+	{ "u_SkyCam",         GLSL_VEC4 },
+	{ "u_SkyLayer",       GLSL_VEC4 },
+	{ "u_SkyShape",       GLSL_VEC4 },
+	{ "u_SkyWeather",     GLSL_VEC4 },
+	{ "u_SkyNoise",       GLSL_VEC4 },
+	{ "u_SkyNoiseOff",    GLSL_VEC4 },
+	{ "u_SkySunDir",      GLSL_VEC4 },
+	{ "u_SkySun",         GLSL_VEC4 },
+	{ "u_SkyAmbTop",      GLSL_VEC4 },
+	{ "u_SkyAmbBottom",   GLSL_VEC4 },
+	{ "u_SkyHorizon",     GLSL_VEC4 },
+	{ "u_SkyView",        GLSL_VEC4 },
+	{ "u_SkyBlend",       GLSL_VEC4 },
+	{ "u_SkyTint",        GLSL_VEC4 },
+	{ "u_SkyFog",         GLSL_VEC4 },
+	{ "u_CloudShadow2",   GLSL_VEC4 },
 };
 
 typedef enum
@@ -3207,6 +3232,32 @@ void GLSL_InitGPUShaders(void)
 		GLSL_SetUniformInt(&tr.pyroCompositeShader, UNIFORM_SCREENIMAGEMAP, TB_COLORMAP);
 		GLSL_FinishGPUShader(&tr.pyroCompositeShader);
 		numEtcShaders++;
+
+		// Added in OPM: the sky's clouds (tr_skyclouds.c), marched into the
+		// dome and laid over the sky
+		attribs = ATTR_POSITION | ATTR_TEXCOORD;
+		Q_strncpyz(extradefines, "#define SKY_BAKE\n", sizeof(extradefines));
+		if (!GLSL_InitGPUShader(&tr.skyCloudsShader, "skyclouds", attribs, qtrue, extradefines, qtrue, fallbackShader_skyclouds_vp, fallbackShader_skyclouds_fp))
+		{
+			ri.Error(ERR_FATAL, "Could not load skyclouds shader!");
+		}
+		GLSL_InitUniforms(&tr.skyCloudsShader);
+		GLSL_SetUniformInt(&tr.skyCloudsShader, UNIFORM_SKYWEATHERMAP, TB_COLORMAP);
+		GLSL_SetUniformInt(&tr.skyCloudsShader, UNIFORM_SKYSHAPEMAP, TB_SPECULARMAP);
+		GLSL_SetUniformInt(&tr.skyCloudsShader, UNIFORM_SKYDETAILMAP, TB_NORMALMAP);
+		GLSL_FinishGPUShader(&tr.skyCloudsShader);
+		numEtcShaders++;
+
+		extradefines[0] = '\0';
+		if (!GLSL_InitGPUShader(&tr.skyCompositeShader, "skyclouds", attribs, qtrue, extradefines, qtrue, fallbackShader_skyclouds_vp, fallbackShader_skyclouds_fp))
+		{
+			ri.Error(ERR_FATAL, "Could not load skyclouds composite shader!");
+		}
+		GLSL_InitUniforms(&tr.skyCompositeShader);
+		GLSL_SetUniformInt(&tr.skyCompositeShader, UNIFORM_SKYDOMEMAP, TB_COLORMAP);
+		GLSL_SetUniformInt(&tr.skyCompositeShader, UNIFORM_SKYGRADIENTMAP, TB_NORMALMAP);
+		GLSL_FinishGPUShader(&tr.skyCompositeShader);
+		numEtcShaders++;
 	}
 
 	if (!GLSL_InitGPUShader(&tr.greyscaleShader, "greyscale", attribs, qtrue, extradefines, qtrue,
@@ -3598,6 +3649,8 @@ void GLSL_ShutdownGPUShaders(void)
 		GLSL_DeleteGPUShader(&tr.froxelShader[i]);
 	GLSL_DeleteGPUShader(&tr.pyroShader);
 	GLSL_DeleteGPUShader(&tr.pyroCompositeShader);
+	GLSL_DeleteGPUShader(&tr.skyCloudsShader);
+	GLSL_DeleteGPUShader(&tr.skyCompositeShader);
 	GLSL_DeleteGPUShader(&tr.ssaoShader);
 	GLSL_DeleteGPUShader(&tr.gtaoShader);
 	GLSL_DeleteGPUShader(&tr.waterShader);

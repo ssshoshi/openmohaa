@@ -1,3 +1,6 @@
 // Normandy behind the beach, the same day: the sea wind, slackened inland
 // where the wind blows to (degrees: 0 is +x, 90 +y), how hard, how gusty
 wind 60 1 1
+// the sky's clouds (r_skyClouds): Normandy, June 1944 (d-day2): a low grey deck, broken in places
+// coverage, kind, bottom, thickness, replace, horizon, density, drift, direction, streaks
+sky 0.85 0.3 45000 55000 1 4 1.2 650 -1 1

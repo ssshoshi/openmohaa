@@ -534,6 +534,12 @@ void FBO_Init(void)
 		FBO_AttachImage(tr.volumeBlurFbo, tr.volumeBlurImage, GL_COLOR_ATTACHMENT0, 0);
 		R_CheckFBO(tr.volumeBlurFbo);
 	}
+	if (tr.skyDomeImage)
+	{
+		tr.skyDomeFbo = FBO_Create("_skydome", tr.skyDomeImage->width, tr.skyDomeImage->height);
+		FBO_AttachImage(tr.skyDomeFbo, tr.skyDomeImage, GL_COLOR_ATTACHMENT0, 0);
+		R_CheckFBO(tr.skyDomeFbo);
+	}
 	if (tr.pyroImage)
 	{
 		tr.pyroFbo = FBO_Create("_pyro", tr.pyroImage->width, tr.pyroImage->height);

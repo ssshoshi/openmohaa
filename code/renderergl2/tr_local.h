@@ -1196,6 +1196,29 @@ typedef enum
 	UNIFORM_PYROVIEW,       // the viewport's corner, one over its size
 	UNIFORM_PYRODEPTH,      // one over the depth image's size
 
+	UNIFORM_SKYWEATHERMAP,  // Added in OPM: the sky's clouds (skyclouds_fp.glsl, tr_skyclouds.c): where there is cloud
+	UNIFORM_SKYSHAPEMAP,    // billows (3D)
+	UNIFORM_SKYDETAILMAP,   // wisps (3D)
+	UNIFORM_SKYDOMEMAP,     // the clouds by the way to look
+	UNIFORM_SKYGRADIENTMAP, // the painted sky by height
+	UNIFORM_SKYDOME,
+	UNIFORM_SKYCAM,
+	UNIFORM_SKYLAYER,
+	UNIFORM_SKYSHAPE,
+	UNIFORM_SKYWEATHER,
+	UNIFORM_SKYNOISE,
+	UNIFORM_SKYNOISEOFF,
+	UNIFORM_SKYSUNDIR,
+	UNIFORM_SKYSUN,
+	UNIFORM_SKYAMBTOP,
+	UNIFORM_SKYAMBBOTTOM,
+	UNIFORM_SKYHORIZON,
+	UNIFORM_SKYVIEW,
+	UNIFORM_SKYBLEND,
+	UNIFORM_SKYTINT,
+	UNIFORM_SKYFOG,         // the map's distance fog over the sky: its colour, how high it reaches
+	UNIFORM_CLOUDSHADOW2,   // the clouds' shadows: where the weather is cut (shadowmask_fp.glsl)
+
 	UNIFORM_COUNT
 } uniform_t;
 
@@ -2425,6 +2448,7 @@ typedef enum {
 	GPUTIMER_TAA,      // Added in OPM: r_taa
 	GPUTIMER_MOTIONBLUR, // Added in OPM: r_motionBlur
 	GPUTIMER_PYRO,     // Added in OPM: simulated explosions (tr_pyro.c)
+	GPUTIMER_SKY,      // Added in OPM: the sky's clouds (tr_skyclouds.c)
 
 	GPUTIMER_COUNT
 } gpuTimerId_t;
@@ -2777,6 +2801,7 @@ typedef struct {
 	image_t					*beachGroundImage; // Added in OPM: the beach's ground, its height from above (tr_water.c)
 	image_t					*rainCoverImage;   // Added in OPM: the highest of the world at each place, from above: what keeps the rain off (tr_water.c)
 	image_t					*cloudShadowImage; // Added in OPM: a noise of clouds, for their shadows (tr_atmos.c)
+	image_t					*skyDomeImage;     // Added in OPM: the sky's clouds by the way to look (tr_skyclouds.c)
 	image_t					*waterRippleImage[2]; // Added in OPM: the water's ripples (tr_water.c)
 	image_t                 *renderCubeImage;
 	
@@ -2814,6 +2839,7 @@ typedef struct {
 	FBO_t					*froxelLightFbo[2];
 	FBO_t					*froxelSumFbo[2];
 	FBO_t					*pyroFbo;
+	FBO_t					*skyDomeFbo;  // Added in OPM: the sky's clouds (tr_skyclouds.c)
 	FBO_t					*froxelDepthFbo;
 	FBO_t					*froxelDepthQuarterFbo;
 	FBO_t					*hdrDepthFbo;
@@ -2870,6 +2896,8 @@ typedef struct {
 	shaderProgram_t volumetricShader; // Added in OPM: r_volumetric (volumetric_fp.glsl)
 	shaderProgram_t pyroShader;       // Added in OPM: simulated explosions (pyro_fp.glsl, tr_pyro.c)
 	shaderProgram_t pyroCompositeShader; // and their half size image over the view
+	shaderProgram_t skyCloudsShader;  // Added in OPM: the sky's clouds marched into the dome (skyclouds_fp.glsl, tr_skyclouds.c)
+	shaderProgram_t skyCompositeShader; // and laid over a view's sky
 	shaderProgram_t froxelShader[4];  // Added in OPM: r_volumetric 2 (froxel_fp.glsl): FROXEL_LIGHT, FROXEL_INTEGRATE, FROXEL_APPLY, FROXEL_DEPTH
 	shaderProgram_t ssaoShader;
 	shaderProgram_t gtaoShader; // Added in OPM: r_gtao (gtao_fp.glsl)
@@ -4331,6 +4359,15 @@ extern cvar_t *r_volumetricTemporal;
 extern cvar_t *r_volumetricCubic;
 void R_FroxelInit(void);
 
+// Added in OPM: the sky's clouds as volumes (tr_skyclouds.c)
+void     R_SkyCloudsInit(void);
+void     R_SkyCloudsShutdown(void);
+void     R_SkyCloudsLoadWorld(void);
+void     RB_SkyCloudsSawSky(const shader_t *shader);
+void     RB_SkyClouds(void);
+qboolean R_SkyCloudsShadows(vec4_t out, vec4_t cut);
+float    R_SkyCloudsSunShown(void);
+
 // Added in OPM: simulated explosions drawn as volumes (tr_pyro.c)
 void      R_PyroInit(void);
 void      R_PyroShutdown(void);
@@ -4352,7 +4389,11 @@ const atmosCover_t *R_AtmosCover(int ground);
 int RE_AddBlast(const float *origin, float radius, float strength, float *shaken, int maxShaken);
 void R_BlastSway(const vec3_t at, vec4_t out);
 int R_BlastPushers(vec4_t *out, int max);
-void R_AtmosCloudShadows(vec4_t out, int tmu);
+void R_AtmosCloudShadows(vec4_t out, vec4_t cut, int tmu);
+#define CLOUD_IMAGE_SIZE 256 // the cloud image's (tr_atmos.c)
+const byte *R_AtmosCloudPixels(void);
+int R_AtmosSkyLine(float *out, int max);
+void R_AtmosNewWorld(void);
 qboolean R_AtmosGroundShader(const shader_t *shader);
 void R_AtmosGroundVary(const shader_t *shader, vec4_t out, vec4_t out2);
 qboolean R_FroxelFogOn(void);
@@ -4378,6 +4419,8 @@ void R_WaterSetWet(shaderProgram_t *sp, const shaderStage_t *pStage);
 void R_RainFrame(const refdef_t *fd);
 qboolean R_RainMistParams(vec4_t mist, vec4_t cover, float densityScale);
 float    R_RainOvercast(void);
+float    R_RainSkyAmount(void);
+float    R_RainFlash(void);
 void R_WaterSetDry(shaderProgram_t *sp);
 void RB_WaterSawSky(const shader_t *sh);
 

@@ -611,6 +611,8 @@ void RB_RenderDrawSurfList( drawSurf_t *drawSurfs, int numDrawSurfs ) {
 			}
 			RB_BeachDraw();
 			beachDrawn = qtrue;
+			// Added in OPM: the clouds over what is left of the sky
+			RB_SkyClouds();
 			// Added in OPM: the light in the air, over the opaque world,
 			// for what comes after it to take at its own depth
 			RB_FroxelOpaqueDone();
@@ -875,6 +877,7 @@ void RB_RenderDrawSurfList( drawSurf_t *drawSurfs, int numDrawSurfs ) {
 	// Added in OPM: the beach, when nothing blended came after the world
 	if (!beachDrawn && !backEnd.depthFill) {
 		RB_BeachDraw();
+		RB_SkyClouds();
 		RB_FroxelOpaqueDone();
 		RB_MotionBlurOpaqueDone(drawSurfs, numDrawSurfs);
 		RB_TaaOpaqueDone();
@@ -1716,10 +1719,11 @@ const void	*RB_DrawSurfs( const void *data ) {
 				}
 				// Added in OPM: the clouds' shadows on what the sun lights
 				{
-					vec4_t clouds;
+					vec4_t clouds, cut;
 
-					R_AtmosCloudShadows(clouds, TB_NORMALMAP);
+					R_AtmosCloudShadows(clouds, cut, TB_NORMALMAP);
 					GLSL_SetUniformVec4(&tr.shadowmaskShader, UNIFORM_CLOUDSHADOW, clouds);
+					GLSL_SetUniformVec4(&tr.shadowmaskShader, UNIFORM_CLOUDSHADOW2, cut);
 				}
 
 				RB_InstantQuad2(quadVerts, texCoords); //, color, shaderProgram, invTexRes);
