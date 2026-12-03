@@ -515,6 +515,19 @@ THE PAINTED SKY
 ================================================================
 */
 
+/*
+How much of the painted sky's light the made one keeps: all of it, but on
+a night the sky line has without a moon, where the painted (moonlit) sky's
+glow is too bright.
+*/
+static float R_SkyMoonless(void)
+{
+	if (sky.night <= 0.5f) {
+		return 1.0f;
+	}
+	return 0.35f + 0.65f * sky.map.moon;
+}
+
 static float R_SkyLuma(const vec3_t c)
 {
 	return c[0] * 0.3f + c[1] * 0.55f + c[2] * 0.15f;
@@ -1119,7 +1132,8 @@ static void RB_SkyCloudsBake(const skyNow_t *now)
 		v[3] = 1.0f - 0.75f * Com_Clamp(0.0f, 1.0f, (now->coverage - 0.7f) / 0.25f);
 		GLSL_SetUniformVec4(sp, UNIFORM_SKYAMBBOTTOM, v);
 	}
-	VectorCopy(sky.horizon, v);
+	// (a moonless night's haze: none of the painted moonlit glow)
+	VectorScale(sky.horizon, R_SkyMoonless(), v);
 	v[3] = (float)(sky.bakeBand / spread % 64);
 	GLSL_SetUniformVec4(sp, UNIFORM_SKYHORIZON, v);
 
@@ -1204,6 +1218,12 @@ void RB_SkyClouds(void)
 	R_SkyDomeUniform(sp);
 
 	replace = Com_Clamp(0.0f, 1.0f, sky.map.replace * Com_Clamp(0.0f, 1.0f, r_skyCloudsReplace->value));
+	// a night the sky line has moonless: the painted sky is a moonlit one
+	// (its glowing clouds, its stars), which must not show where the cloud
+	// thins: the made one behind them, whatever r_skyCloudsReplace says
+	if (sky.night > 0.5f) {
+		replace = Q_max(replace, 1.0f - sky.map.moon);
+	}
 	// under lightning (r_fastsky cleared the painted sky) all of it is made
 	if (!backEnd.skyRenderedThisView) {
 		replace = 1.0f;
@@ -1222,8 +1242,11 @@ void RB_SkyClouds(void)
 	v[3] = (s_sun.exists ? 1.0f : 0.0f) * Com_Clamp(0.0f, 1.0f, r_skyCloudsSun->value) * (1.0f - now.rain);
 	GLSL_SetUniformVec4(sp, UNIFORM_SKYSUN, v);
 	// the stars of a night sky (none in the rain)
-	VectorSet4(v, 0.8f * now.rain * (sky.grey ? 0.25f : 1.0f), 1.0f - 0.3f * now.rain * (sky.grey ? 0.25f : 1.0f),
-		Com_Clamp(0.0f, 1.0f, (sky.night - 0.3f) / 0.5f) * Q_max(0.0f, r_skyStars->value) * (1.0f - now.rain) * 0.6f,
+	// (a moonless night's sky darker than the painted moonlit one, its
+	// stars fainter through the haze)
+	VectorSet4(v, 0.8f * now.rain * (sky.grey ? 0.25f : 1.0f), (1.0f - 0.3f * now.rain * (sky.grey ? 0.25f : 1.0f)) * R_SkyMoonless(),
+		Com_Clamp(0.0f, 1.0f, (sky.night - 0.3f) / 0.5f) * Q_max(0.0f, r_skyStars->value) * (1.0f - now.rain) * 0.6f
+			* (0.4f + 0.6f * R_SkyMoonless()),
 		(float)fmod(backEnd.refdef.floatTime, 3600.0));
 	GLSL_SetUniformVec4(sp, UNIFORM_SKYTINT, v);
 
