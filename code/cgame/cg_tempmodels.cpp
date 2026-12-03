@@ -621,7 +621,11 @@ qboolean ClientGameCommandManager::TempModelRealtimeEffects(ctempmodel_t *p, flo
         }
     }
 
-    if (p->cgd.flags & T_COLLISION) {
+    // Fixed in OPM: the light grid's light where it is, for what the effect
+    // asks for it (spritegridlighting), as the game did; not for what collides,
+    // the flag of the same bit in the other word (bh_dirt_piece's chunks glowed
+    // in the dark)
+    if (p->cgd.flags2 & T2_SPRITEGRIDLIGHTING) {
         vec3_t vLighting;
         cgi.R_GetLightingForSmoke(vLighting, p->ent.origin);
 
@@ -1307,13 +1311,14 @@ void ClientGameCommandManager::AddTempModels(void)
 
         // Animate and do trails (swipes)
         newEnt.renderfx   = p->ent.renderfx;
+        // Added in OPM: its colour has the light grid's in it
+        // (OtherTempModelEffects): the renderer does not light it again
+        if ((p->cgd.flags2 & T2_SPRITEGRIDLIGHTING) && p->ent.reType == RT_SPRITE) {
+            newEnt.renderfx |= RF_SMOKE_GRIDLIT;
+        }
         // Added in OPM: a puff of smoke the renderer may draw in the air
         if ((p->cgd.flags2 & T2_SMOKEVOLUME) && p->ent.reType == RT_SPRITE) {
             newEnt.renderfx |= RF_VOLUME_SMOKE;
-            // its colour has the light grid's in it (OtherTempModelEffects)
-            if (p->cgd.flags & T_COLLISION) {
-                newEnt.renderfx |= RF_SMOKE_GRIDLIT;
-            }
             // fire: how hot it is still, by how far through its life
             if (p->cgd.flags2 & T2_FIREVOLUME) {
                 newEnt.renderfx |= RF_VOLUME_FIRE;

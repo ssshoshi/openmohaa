@@ -65,6 +65,7 @@ cvar_t *r_rtDlights;
 cvar_t *r_rtLightsAtFixtures;
 cvar_t *r_rtCapsules;
 cvar_t *r_rtParticles;
+cvar_t *r_rtParticleLive;
 static cvar_t *r_rtParticleCascade;
 cvar_t *r_rtDebug;
 cvar_t *r_rtLightLists;
@@ -331,6 +332,8 @@ void R_RtRegister(void)
 	ri.Cvar_SetDescription(r_rtCapsules, "People and bodies cast the realtime lights' shadows as capsules along their bones, for the lights that do not draw them whole (r_rtShadowCharacters, r_rtDynamicLights)");
 	r_rtParticles = ri.Cvar_Get("r_rtParticles", "1", 0);
 	r_rtParticleCascade = ri.Cvar_Get("r_rtParticleCascade", "1", 0);
+	r_rtParticleLive = ri.Cvar_Get("r_rtParticleLive", "1", CVAR_ARCHIVE);
+	ri.Cvar_SetDescription(r_rtParticleLive, "With r_realtimeLighting 2, dust and smoke sprites are lit by the live light where they hang, as the map round them is (0: their effect's own colour, or the map's baked light, with the live lights added: a glowing puff where the live light is darker than the baked, as at night)");
 	ri.Cvar_SetDescription(r_rtParticleCascade, "Dust, smoke and spray take the sun's shadow from its widest shadow cascade where they are (0: from the screen behind them). Not archived: an A/B switch");
 	ri.Cvar_SetDescription(r_rtParticles, "Dust and smoke sprites take the realtime lights at their corners, not per pixel (0: per pixel, which piles of them make very slow). Not archived: an A/B switch");
 	r_rtDebug = ri.Cvar_Get("r_rtDebug", "0", 0);
@@ -8062,6 +8065,33 @@ int R_RtStageKind(const shader_t *shader, const shaderStage_t *pStage, qboolean 
 		}
 	}
 	return kind;
+}
+
+/*
+Added in OPM: whether dust and smoke drawn with this shader are lit by the live
+light where they hang (r_rtParticleLive), as the map round them is with all of
+it live (r_realtimeLighting 2), rather than keeping their colour with the live
+lights added (RT_STAGE_PARTICLE). Their colour is the effect's (bh_dirt_hard's
+dustdrop, 0.7 grey) or the map's baked light in it (the cgame's
+R_GetLightingForSmoke), both as bright as over the lit map of old: where the
+live light is darker than the baked, as m1l1 at night, they glowed over the
+ground behind, and the moon's light added on top made them blue. Not what is
+added on top (a muzzle flash, fire, sparks: a glow), nor a lit window.
+*/
+qboolean R_RtParticlesLive(void)
+{
+	return (r_rtParticleLive->integer && r_rtParticles->integer && R_RtLitLive() && R_RtVertexParticles()) ? qtrue : qfalse;
+}
+
+qboolean R_RtParticleLive(const shader_t *shader)
+{
+	if (!R_RtParticlesLive()) {
+		return qfalse;
+	}
+	if (!shader || !shader->rtParticle || shader->rtEmissive || !shader->stages[0]) {
+		return qfalse;
+	}
+	return (shader->stages[0]->stateBits & GLS_DSTBLEND_BITS) != GLS_DSTBLEND_ONE ? qtrue : qfalse;
 }
 
 // Whether the sky's light is worked out at the vertexes of what has no

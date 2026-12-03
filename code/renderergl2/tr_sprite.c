@@ -101,6 +101,7 @@ void RB_DrawSprite( const refSprite_t *spr ) {
 	vec3_t points[4];
 	float org_x, org_y;
 	float scale;
+	vec3_t grid;
 	int i;
 
 	if (!spr->hModel)
@@ -205,6 +206,29 @@ void RB_DrawSprite( const refSprite_t *spr ) {
 		tess.color[tess.numVertexes + i][1] = spr->shaderRGBA[1] * 0xffff / 0xff;
 		tess.color[tess.numVertexes + i][2] = spr->shaderRGBA[2] * 0xffff / 0xff;
 		tess.color[tess.numVertexes + i][3] = spr->shaderRGBA[3] * 0xffff / 0xff;
+	}
+
+	// Added in OPM: lit by the live light where it hangs (R_RtParticleLive),
+	// the shader takes the map's baked light out of its colour first, where
+	// the cgame put it in: that light (as light, with r_linearLighting), half
+	// of it, in the normal a sprite has no use for. Shorter than a normal: the
+	// shader tells it from one (generic_vp.glsl); a normal's length, as ever
+	// for a sprite drawn otherwise
+	VectorSet(grid, 0.0f, 0.0f, 1.0f);
+	if (R_RtParticleLive(model->d.sprite->shader)) {
+		VectorSet(grid, 1.0f, 1.0f, 1.0f);
+		if ((spr->renderfx & RF_SMOKE_GRIDLIT) && tr.world && tr.world->lightGridData) {
+			R_GetLightingForSmoke(grid, spr->origin);
+			if (R_RtLinear()) {
+				grid[0] = powf(grid[0], 2.2f);
+				grid[1] = powf(grid[1], 2.2f);
+				grid[2] = powf(grid[2], 2.2f);
+			}
+		}
+		VectorScale(grid, 0.5f, grid);
+	}
+	for (i = 0; i < 4; i++) {
+		R_VaoPackNormal(tess.normal[tess.numVertexes + i], grid);
 	}
 
     tess.texCoords[tess.numVertexes][0] = 0.0f;

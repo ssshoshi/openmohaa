@@ -442,7 +442,23 @@ static int R_FroxelSmokeBlobs(vec4_t *out)
 		// smoke, dust, spray) is given the grid's light here, at its middle
 		VectorSet4(out[n * 3 + 2], spr->shaderRGBA[0] / 255.0f * SMOKE_ALBEDO, spr->shaderRGBA[1] / 255.0f * SMOKE_ALBEDO,
 			spr->shaderRGBA[2] / 255.0f * SMOKE_ALBEDO, 0.0f);
-		if (!(spr->renderfx & RF_SMOKE_GRIDLIT) && tr.world && tr.world->lightGridData) {
+		if (R_RtParticlesLive()) {
+			// Added in OPM: lit by the live light alone, as the sprites are
+			// (r_rtParticleLive): where the live light is darker than the map's
+			// baked light (m1l1 at night) that light kept the smoke glowing
+			// over what is behind it. Its grey without the baked light the
+			// cgame put in, as the sprite's shader takes it out (generic_vp.glsl)
+			VectorClear(out[n * 3 + 2]);
+			if ((spr->renderfx & RF_SMOKE_GRIDLIT) && tr.world && tr.world->lightGridData) {
+				vec3_t grid;
+				int    k;
+
+				R_GetLightingForSmoke(grid, spr->origin);
+				for (k = 0; k < 3; k++) {
+					out[n * 3 + 1][k] = Q_min(out[n * 3 + 1][k] / Q_max(grid[k], 0.02f), SMOKE_ALBEDO);
+				}
+			}
+		} else if (!(spr->renderfx & RF_SMOKE_GRIDLIT) && tr.world && tr.world->lightGridData) {
 			vec3_t grid;
 
 			R_GetLightingForSmoke(grid, spr->origin);

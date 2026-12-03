@@ -75,6 +75,7 @@ varying vec3   var_RtNormal;
 // and dust and smoke at their corners (RtLightParticle)
 #if defined(USE_RTLIGHT_PARTICLES)
 varying vec3   var_RtParticleLight;
+varying float  var_RtParticleLive;
 #endif
 
 #if defined(USE_RGBAGEN)
@@ -328,7 +329,24 @@ void main()
 #endif
 #if defined(USE_RTLIGHT_PARTICLES)
 	var_RtParticleLight = vec3(0.0);
-	if (u_RtStage == RT_STAGE_PARTICLE || u_RtStage == RT_STAGE_PARTICLE_LIT)
+	var_RtParticleLive  = 0.0;
+	// Added in OPM: a sprite to be lit by the live light where it hangs, as
+	// the map round it is (R_RtParticleLive, RB_DrawSprite): its normal is the
+	// map's baked light in its colour, halved (shorter than a normal). What
+	// it is lit by is the live light over that baked light: its colour times
+	// the live light then, the baked taken out. Never more than its colour
+	// and three quarters again (as the live lights' add was kept to, below):
+	// a blast's light near it whited it out a moment
+	if (u_RtStage == RT_STAGE_PARTICLE && u_RtParams.y > 1.5 && dot(attr_Normal, attr_Normal) < 0.81)
+	{
+		vec3 baked = max(attr_Normal * 2.0, vec3(0.004));
+		vec3 live  = u_RtAmbient.rgb + RtLightParticle(var_RtPos, gl_Position.xy / max(gl_Position.w, 0.0001) * 0.5 + 0.5, false);
+		vec3 lit   = max(live, vec3(0.0)) / baked;
+		float most = max(lit.r, max(lit.g, lit.b));
+		var_RtParticleLight = most > 1.75 ? lit * (1.75 / most) : lit;
+		var_RtParticleLive  = 1.0;
+	}
+	else if (u_RtStage == RT_STAGE_PARTICLE || u_RtStage == RT_STAGE_PARTICLE_LIT)
 		// what the live lights add to its own colour, with all of them live
 		// too (see generic_fp.glsl)
 		var_RtParticleLight = RtLightParticle(var_RtPos, gl_Position.xy / max(gl_Position.w, 0.0001) * 0.5 + 0.5,
