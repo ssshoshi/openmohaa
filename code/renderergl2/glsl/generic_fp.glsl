@@ -66,6 +66,7 @@ varying vec3      var_RtNormal;
 #endif
 #if defined(USE_RTLIGHT_PARTICLES)
 varying vec3      var_RtParticleLight;
+varying float     var_RtParticleLive;
 #endif
 
 // Added in OPM: soft particles. u_SoftParticle is the distance to fade over
@@ -137,6 +138,12 @@ void main()
 		// instead, dark under an overcast (m3l1a), and a blast's light near
 		// them whited them out a moment.
 		rgb = color.rgb * RtDelta(vcol, min(rtLight, vcol * 0.75));
+  #if defined(USE_RTLIGHT_PARTICLES)
+		// Added in OPM: lit by the live light where it hangs, the map's
+		// baked light taken out of its colour (generic_vp.glsl)
+		if (var_RtParticleLive > 0.5)
+			rgb = color.rgb * vcol * rtLight;
+  #endif
 	}
 	else if (u_RtStage == RT_STAGE_LIT_BAKED)
 	{

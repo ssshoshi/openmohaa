@@ -3487,6 +3487,8 @@ uint64_t R_RtBoxMask(const vec3_t mins, const vec3_t maxs, uint64_t candidates);
 uint64_t R_RtPlaneMask(const cplane_t *plane, uint64_t candidates, uint64_t *back);
 int  R_RtStageKind(const shader_t *shader, const shaderStage_t *pStage, qboolean lightall);
 qboolean R_RtVertexParticles(void);
+qboolean R_RtParticlesLive(void);
+qboolean R_RtParticleLive(const shader_t *shader);
 qboolean R_RtIsFoliage(const shader_t *shader);
 qboolean R_RtVertexSky(void);
 qboolean R_RtProbesLive(void);

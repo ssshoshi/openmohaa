@@ -1033,7 +1033,12 @@ void R_GetLightingForSmoke(vec3_t vLight, const vec3_t vOrigin)
 	// smoke always gets the smoother result.
 	R_GetLightingGridValueCombined( vOrigin, vLight );
 
-	R_AddDlightsToGridValue( &backEnd.refdef, vOrigin, vLight );
+	// Added in OPM: not when the realtime lights light dust and smoke, the
+	// dynamic lights among them (RT_STAGE_PARTICLE): a muzzle flash lit the
+	// gun's smoke twice, and the cgame keeps this light a while (vss_lighting_fps)
+	if ( !R_RtLitLive() || !R_RtTakesDlights() ) {
+		R_AddDlightsToGridValue( &backEnd.refdef, vOrigin, vLight );
+	}
 	R_NormalizeGridLighting( vLight );
 
 	// callers in cgame expect this one normalized to 0-1
