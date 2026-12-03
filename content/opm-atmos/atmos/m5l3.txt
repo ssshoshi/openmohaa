@@ -1,3 +1,6 @@
 // Brittany, the town: the same wind
 // where the wind blows to (degrees: 0 is +x, 90 +y), how hard, how gusty
 wind 240 1 1
+// the sky's clouds (r_skyClouds): a warm summer afternoon (mohday1/2): heaped fair-weather cumulus, gold toward the sun
+// coverage, kind, bottom, thickness, replace, horizon, density, drift, direction, streaks
+sky 0.45 0.85 55000 60000 1 4 1 650

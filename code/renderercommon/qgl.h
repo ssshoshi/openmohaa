@@ -149,9 +149,11 @@ extern void (APIENTRYP qglUnlockArraysEXT) (void);
 	GLE(void, CompressedTexSubImage2D, GLenum target, GLint level, GLint xoffset, GLint yoffset, GLsizei width, GLsizei height, GLenum format, GLsizei imageSize, const void *data) \
 
 // Added in OPM: OpenGL 1.2's 3D textures, desktop GL only (the froxel
-// smoke's noise, tr_froxel.c)
+// smoke's noise, tr_froxel.c); and 1.4's blend colour (the sky's clouds,
+// tr_skyclouds.c)
 #define QGL_TEXTURE3D_PROCS \
 	GLE(void, TexImage3D, GLenum target, GLint level, GLint internalformat, GLsizei width, GLsizei height, GLsizei depth, GLint border, GLenum format, GLenum type, const GLvoid *pixels) \
+	GLE(void, BlendColor, GLfloat red, GLfloat green, GLfloat blue, GLfloat alpha) \
 
 // GL_ARB_occlusion_query, built-in to OpenGL 1.5 but not OpenGL ES 2.0
 #define QGL_ARB_occlusion_query_PROCS \

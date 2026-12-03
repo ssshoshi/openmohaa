@@ -3147,6 +3147,16 @@ void R_CreateBuiltinImages( void ) {
 		// view's size and blended over it
 		tr.pyroImage = R_CreateImage("*pyro", NULL, (width + 1) / 2, (height + 1) / 2, IMGTYPE_COLORALPHA, IMGFLAG_NO_COMPRESSION | IMGFLAG_CLAMPTOEDGE, GL_RGBA16F_ARB);
 
+		// Added in OPM: the sky's clouds by the way to look (tr_skyclouds.c):
+		// round the horizon across (wrapping), up to straight up along
+		{
+			cvar_t *size = ri.Cvar_Get("r_skyCloudsSize", "3072", CVAR_ARCHIVE | CVAR_LATCH);
+			const int w = Com_Clamp(512, 4096, size->integer);
+
+			ri.Cvar_SetDescription(size, "How finely the sky's clouds are kept: the width of their image round the horizon (a quarter of it up to the top). Needs vid_restart");
+			tr.skyDomeImage = R_CreateImage("*skyDome", NULL, w, w / 4, IMGTYPE_COLORALPHA, IMGFLAG_NO_COMPRESSION, GL_RGBA16F_ARB);
+		}
+
 		// Added in OPM: r_volumetric's, at a quarter of the view's size
 		// across, brighter than white
 		if (r_volumetric->integer == 1 && r_realtimeLighting->integer == 2)

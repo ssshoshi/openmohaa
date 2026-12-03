@@ -1699,6 +1699,19 @@ float R_RainOvercast(void)
     return R_RainAmount() * Com_Clamp(0.0f, 1.0f, r_rainOvercast->value);
 }
 
+// Added in OPM: how much rain or snow falls on the map, for the sky's clouds
+// (tr_skyclouds.c): either covers the sky over
+float R_RainSkyAmount(void)
+{
+    return Q_max(R_RainAmount(), R_SnowAmount() * 0.85f);
+}
+
+// Added in OPM: a lightning flash, as it lights the world (R_RainFrame)
+float R_RainFlash(void)
+{
+    return rainCover.flash * Q_max(0.0f, r_rainFlash->value);
+}
+
 
 void R_WaterLoadWorld(const char *mapName)
 {

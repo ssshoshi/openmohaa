@@ -942,5 +942,6 @@ float R_SunShown(void)
 
     sunProbe.lastMs = now;
     sunProbe.shown += (sunProbe.open - sunProbe.shown) * (1.0f - exp(-12.0f * dt));
-    return sunProbe.shown;
+    // Added in OPM: and behind the sky's clouds (tr_skyclouds.c)
+    return sunProbe.shown * R_SkyCloudsSunShown();
 }

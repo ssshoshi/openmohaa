@@ -80,7 +80,8 @@ const char *const gpuTimerNames[GPUTIMER_COUNT] = {
 	"volume",
 	"taa",
 	"motionblur",
-	"pyro"
+	"pyro",
+	"sky"
 };
 
 /*

@@ -32,6 +32,7 @@ varying vec2   var_Ndc;
 // (0: none), one over a cloud's size, how far they have drifted
 uniform sampler2D u_CloudShadowMap;
 uniform vec4      u_CloudShadow;
+uniform vec4      u_CloudShadow2; // where the weather is cut: the sky's clouds' (tr_skyclouds.c), or 0.42 0.62
 
 varying vec2   var_DepthTex;
 varying vec3   var_ViewDir;
@@ -237,7 +238,7 @@ void main()
 		vec2  at = (P.xy - L.xy * (P.z / max(L.z, 0.2))) * u_CloudShadow.y;
 		float c  = texture2D(u_CloudShadowMap, at + u_CloudShadow.zw).r * 0.7
 		         + texture2D(u_CloudShadowMap, at * 2.6 + u_CloudShadow.zw * 1.7 + vec2(0.37, 0.61)).r * 0.3;
-		result *= 1.0 - u_CloudShadow.x * smoothstep(0.42, 0.62, c);
+		result *= 1.0 - u_CloudShadow.x * smoothstep(u_CloudShadow2.x, u_CloudShadow2.y, c);
 	}
 
 	gl_FragColor = vec4(vec3(result), 1.0);

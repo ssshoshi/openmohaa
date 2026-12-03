@@ -4090,6 +4090,7 @@ void RE_LoadWorldMap( const char *name ) {
 	// depth map of the old map's geometry.
 	tr.sunShadows = qfalse;
 	VectorClear(tr.sunLight);
+	R_AtmosNewWorld();
 	tr.haveCascade2Cache = qfalse;
 	memset(tr.haveCascadeKept, 0, sizeof(tr.haveCascadeKept));
 

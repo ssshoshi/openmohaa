@@ -1000,8 +1000,24 @@ r_singleShader	0	1	code/renderergl1/tr_init.c:1388	Debug: draw every world surfa
 r_skelCull	0	1	code/renderergl2/tr_init.c:1660	Leave skeletal models out of sun shadow cascades they are wholly outside of, instead of drawing them into every cascade. A large saving in busy scenes. (OpenGL 2 renderer.)
 r_skipBackEnd	0	1	code/renderergl1/tr_init.c:1469	Debug: skip the rendering back end, to measure front-end cost. Cheat-protected.
 r_skybox_farplane	0		code/renderergl1/tr_init.c:1533	Force the sky box far plane distance. Cheat-protected.
+r_skyClouds	0	1	code/renderergl2/tr_skyclouds.c	Clouds in the sky as volumes, lit by the map's sun and drifting on its wind; the weather comes from the map's atmos file (sky line) or is guessed from its painted sky. 0 shows the painted sky as it was. (OpenGL 2 renderer.)
+r_skyCloudsBright	0	4	code/renderergl2/tr_skyclouds.c	How brightly the sky's clouds are lit. (OpenGL 2 renderer.)
+r_skyCloudsDebug	0	1	code/renderergl2/tr_skyclouds.c	Print what the painted sky was read as. Cheat-protected.
+r_skyCloudsDir	-1	360	code/renderergl2/tr_skyclouds.c	Where the clouds drift to, as a yaw in degrees (0 +x, 90 +y); they turn to it over a few seconds. -1 follows the map (its sky line, else its wind). See also skywind. (OpenGL 2 renderer.)
+r_skyCloudsFog	0	1	code/renderergl2/tr_skyclouds.c	How high over the horizon a map's distance fog (its farplane) covers the sky, as a share of the fog's distance, so the world far off fades into the sky as it does into the fog. 0 leaves the sky unfogged. (OpenGL 2 renderer.)
+r_skyCloudShadows	0	1	code/renderergl2/tr_skyclouds.c	How dark the sky's clouds' shadows are on what the sun lights (needs r_sunShadows); 0 falls back to the map's own clouds line. (OpenGL 2 renderer.)
+r_skyCloudsReplace	0	1	code/renderergl2/tr_skyclouds.c	How much of the painted sky above the horizon gives way to one made of its own colours, with the sun and (at night) stars in it. 0 lays the clouds over the painted sky. (OpenGL 2 renderer.)
+r_skyCloudsSize	512	4096	code/renderergl2/tr_image.c	How finely the sky's clouds are kept: the width of their image round the horizon. Needs vid_restart. (OpenGL 2 renderer.)
+r_skyCloudsSpeed	0	20	code/renderergl2/tr_skyclouds.c	How fast the clouds drift, times the map's; 0 holds them still. (OpenGL 2 renderer.)
+r_skyCloudsSpread	1	32	code/renderergl2/tr_skyclouds.c	Over how many frames the whole sky's clouds are worked out once (a part each frame): fewer drifts smoother and costs more a frame. (OpenGL 2 renderer.)
+r_skyCloudsSteps	16	192	code/renderergl2/tr_skyclouds.c	Steps through the clouds for each way to look: more is finer and slower. (OpenGL 2 renderer.)
+r_skyCloudsSun	0	1	code/renderergl2/tr_skyclouds.c	The sun's disc and glow in the made sky, on maps with a sun. (OpenGL 2 renderer.)
+r_skyCloudType	-1	1	code/renderergl2/tr_skyclouds.c	The clouds' kind, 0 flat sheets to 1 heaped up, over the map's and skyweather's; -1 uses theirs. (OpenGL 2 renderer.)
+r_skyCloudStreaks	-1	8	code/renderergl2/tr_skyclouds.c	How drawn out along the wind the clouds are, 0 not to 3 long streaks, over the map's sky line; -1 uses the map's. (OpenGL 2 renderer.)
+r_skyCoverage	-1	1	code/renderergl2/tr_skyclouds.c	How much of the sky the clouds cover, 0 to 1, over the map's and skyweather's; -1 uses theirs. (OpenGL 2 renderer.)
 r_skyportal	0	1	code/renderergl1/tr_init.c:1526	Whether a sky portal (a separate scene drawn behind the sky) is active. Set by the map.
 r_skyportal_origin			code/renderergl1/tr_init.c:1527	Where the sky portal's camera sits, as X Y Z. Set by the map.
+r_skyStars	0	2	code/renderergl2/tr_skyclouds.c	How bright the stars are behind the clouds in a night sky; 0 none. (OpenGL 2 renderer.)
 r_specularMapping	0	1	code/renderergl2/tr_init.c:1593	Specular highlights from specular maps. (OpenGL 2 renderer.)
 r_speeds	0	8	code/renderergl1/tr_init.c:1491	Debug: print rendering statistics each frame (1 counts, other values other breakdowns). Cheat-protected.
 r_ssao	0	1	code/renderergl2/tr_init.c:1590	Screen-space ambient occlusion: darkens creases and corners. (OpenGL 2 renderer.)

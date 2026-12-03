@@ -66,6 +66,36 @@ Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA  02110-1301  USA
 // under them, along its rays, so a wall's shadow meets the ground's. A map
 // has none until its file says so; r_cloudShadows scales them.
 //
+// The sky's clouds (r_skyClouds, tr_skyclouds.c):
+//
+//     // how much of the sky they cover (0 to 1), their kind (0 flat
+//     // sheets, 1 heaped up), the layer's bottom over the map's ground and
+//     // how thick it is (units), how much of the painted sky gives way to
+//     // one made of its colours (0 to 1), the horizon (degrees) under which
+//     // the painted sky stays, how thick they are to see through (x), how
+//     // fast they drift on a wind of 1 (units a second), where to
+//     // (degrees, as the wind's; -1: with the wind), how drawn out
+//     // into streaks along it (0 not, 3 long; their shadows stay round),
+//     // and how much they glow in the painted clouds' warmest colour (0 to
+//     // 1: a dawn's or a dusk's, the sun low under them), and how much
+//     // the sun (at night the moon) lights them and shows in the sky (0
+//     // to 1: 0 a moonless night, lit only by the sky's own dim light)
+//     sky     0.4 0.8 55000 60000 1 4 1 650 90 0 0 1
+//
+// With no sky line the weather is guessed from the painted sky (blue fair,
+// grey overcast); rain covers it over. Their shadows take the place of the
+// clouds line's while r_skyClouds is on.
+//
+// The map's sun (at night its moon), as what is drawn now lights with it:
+//
+//     // how much of it (0 to 1): 0 none, a moonless night
+//     sunlight 0
+//
+// It scales what the renderer lights with the sun as the map goes: the
+// sun's shadows, its light on the models and the realtime lights' sun. The
+// lightmaps keep the light the map's compiler baked into them. Read as the
+// map loads (atmosreload leaves the realtime lights as they were).
+//
 // The ground:
 //
 //     // its patches: how strong (0 none, 0.5 as any map has them), how big
@@ -131,7 +161,7 @@ static cvar_t *r_groundVariation;
 static cvar_t *r_groundFar;
 
 #define WIND_YAW_DEFAULT 36.87f // the ground cover's wind as it always was: (0.8, 0.6)
-#define CLOUD_SIZE       256
+#define CLOUD_SIZE       CLOUD_IMAGE_SIZE
 // the ground of a map with no ground line
 #define GROUND_PATCHES   0.5f
 #define GROUND_SIZE      900.0f
@@ -158,10 +188,17 @@ static struct {
 	qboolean windSet; // the file has a wind line
 	float    windYaw, windStrength, windGusts;
 	float    cloudDark, cloudSize, cloudSpeed;
+	float    sky[12];  // the sky line's numbers (tr_skyclouds.c)
+	int      numSky;
 	qboolean groundSet; // the file has a ground line
 	float    groundPatches, groundSize, groundFar, groundFarDist, groundWarp;
 	qboolean windGiven; // the cgame's wind cvars are this map's
 	atmosCover_t cover[GC_NUM_GROUNDS];
+	float    sunlight;  // the sunlight line: how much of the map's sun (moon) lights it
+	// the map's sun as worldspawn had it, before the sunlight line
+	char      sunMap[MAX_QPATH];
+	suninfo_t sunWas;
+	qboolean  sunShadowsWas;
 } atmos;
 
 const char *gcKindNames[GC_NUM_KINDS]   = { "grass", "grass2", "weeds", "flowers", "dead", "scrub", "reeds", "dry" };
@@ -348,6 +385,8 @@ static void R_AtmosReadFile(const char *mapName)
 	atmos.cloudDark    = 0.0f;
 	atmos.cloudSize    = 2600.0f;
 	atmos.cloudSpeed   = 45.0f;
+	atmos.numSky       = 0;
+	atmos.sunlight     = 1.0f;
 	atmos.groundSet     = qfalse;
 	atmos.groundPatches = GROUND_PATCHES;
 	atmos.groundSize    = GROUND_SIZE;
@@ -403,6 +442,22 @@ static void R_AtmosReadFile(const char *mapName)
 				atmos.cloudSize  = n > 1 ? Q_max(64.0f, v[1]) : 2600.0f;
 				atmos.cloudSpeed = n > 2 ? v[2] : 45.0f;
 			}
+		} else if (!Q_stricmp(token, "sky")) {
+			// the sky's clouds (tr_skyclouds.c): coverage, kind, the layer's
+			// bottom and thickness, how much of the painted sky is replaced,
+			// the horizon, density, drift, direction, streaks, glow, moon
+			atmos.numSky = R_AtmosNumbers(&text, atmos.sky, 12);
+			if (atmos.numSky < 1) {
+				ri.Printf(PRINT_WARNING, "%s: sky needs how much of it the clouds cover\n", atmos.file);
+			}
+		} else if (!Q_stricmp(token, "sunlight")) {
+			float v;
+
+			if (R_AtmosNumbers(&text, &v, 1) < 1) {
+				ri.Printf(PRINT_WARNING, "%s: sunlight needs how much of the map's sun lights it\n", atmos.file);
+			} else {
+				atmos.sunlight = Com_Clamp(0.0f, 1.0f, v);
+			}
 		} else if (!Q_stricmp(token, "ground")) {
 			float v[5];
 			const int n = R_AtmosNumbers(&text, v, 5);
@@ -439,8 +494,26 @@ void R_AtmosLoadWorld(const char *mapName)
 {
 	R_AtmosReadFile(mapName);
 	R_AtmosGroundFlags();
+	// the map's sun (moon), as the sunlight line has it: from worldspawn's
+	// each time, so a reload does not scale it again
+	if (Q_stricmp(atmos.sunMap, mapName)) {
+		Q_strncpyz(atmos.sunMap, mapName, sizeof(atmos.sunMap));
+		atmos.sunWas        = s_sun;
+		atmos.sunShadowsWas = tr.sunShadows;
+	}
+	s_sun          = atmos.sunWas;
+	tr.sunShadows  = atmos.sunShadowsWas;
+	if (atmos.sunlight <= 0.0f) {
+		// none: no shadows from it, nothing lit by it
+		s_sun.exists  = qfalse;
+		tr.sunShadows = qfalse;
+	} else if (atmos.sunlight < 1.0f) {
+		VectorScale(atmos.sunWas.color, atmos.sunlight, s_sun.color);
+	}
 	// the last map's cloud image went with its images
 	tr.cloudShadowImage = NULL;
+	// the sky's clouds (tr_skyclouds.c)
+	R_SkyCloudsLoadWorld();
 
 	// the cgame's wind, which slants the rain and carries the smoke: this
 	// map's, or back to what it was when the last map had its own
@@ -848,6 +921,10 @@ void R_AtmosGroundVary(const shader_t *shader, vec4_t out, vec4_t out2)
 	out[3] = 1.0f / atmos.groundFarDist;
 }
 
+// the cloud image's values, kept for the CPU (tr_skyclouds.c)
+static byte atmosCloudPixels[CLOUD_SIZE * CLOUD_SIZE];
+static qboolean atmosCloudPixelsMade;
+
 // A noise of clouds that meets itself at its edges: 0 clear sky, 255 the
 // thick of a cloud
 static void R_AtmosCloudImage(void)
@@ -885,11 +962,46 @@ static void R_AtmosCloudImage(void)
 			pic[(y * CLOUD_SIZE + x) * 4 + 0] = pic[(y * CLOUD_SIZE + x) * 4 + 1] = pic[(y * CLOUD_SIZE + x) * 4 + 2] =
 				(byte)Com_Clamp(0.0f, 255.0f, sum);
 			pic[(y * CLOUD_SIZE + x) * 4 + 3] = 255;
+			atmosCloudPixels[y * CLOUD_SIZE + x] = pic[(y * CLOUD_SIZE + x) * 4];
 		}
 	}
+	atmosCloudPixelsMade = qtrue;
 	tr.cloudShadowImage = R_CreateImage("*cloudShadow", pic, CLOUD_SIZE, CLOUD_SIZE, IMGTYPE_COLORALPHA,
 		IMGFLAG_MIPMAP | IMGFLAG_NO_COMPRESSION, 0);
 	ri.Hunk_FreeTempMemory(pic);
+}
+
+/*
+=============
+R_AtmosCloudPixels
+
+The cloud image, made if it is not yet, as the CPU has it (one byte a texel).
+=============
+*/
+const byte *R_AtmosCloudPixels(void)
+{
+	if (!tr.cloudShadowImage) {
+		R_AtmosCloudImage();
+	}
+	return atmosCloudPixelsMade ? atmosCloudPixels : NULL;
+}
+
+/*
+=============
+R_AtmosSkyLine
+
+The numbers of the map's sky line, and how many it gave (0: none).
+=============
+*/
+int R_AtmosSkyLine(float *out, int max)
+{
+	const int n = Q_min(max, atmos.numSky);
+
+	if (!tr.world || n <= 0) {
+		return 0;
+	}
+	memcpy(out, atmos.sky, n * sizeof(float));
+	return n;
 }
 
 /*
@@ -901,13 +1013,26 @@ dark (0: none, and nothing is bound), one over a cloud's size, and how far
 they have drifted, in the image's own measure. Binds the cloud image.
 =============
 */
-void R_AtmosCloudShadows(vec4_t out, int tmu)
+void R_AtmosCloudShadows(vec4_t out, vec4_t cut, int tmu)
 {
 	const float dark = (tr.world ? atmos.cloudDark : 0.0f) * Com_Clamp(0.0f, 1.0f, r_cloudShadows->value);
 	vec2_t      dir;
 	float       strength, drift;
 
 	VectorClear4(out);
+	VectorSet4(cut, 0.42f, 0.62f, 0.0f, 0.0f);
+	// the sky's own clouds' shadows, where it has them (tr_skyclouds.c)
+	if (R_SkyCloudsShadows(out, cut)) {
+		if (!tr.cloudShadowImage) {
+			R_AtmosCloudImage();
+		}
+		if (!tr.cloudShadowImage) {
+			VectorClear4(out);
+			return;
+		}
+		GL_BindToTMU(tr.cloudShadowImage, tmu);
+		return;
+	}
 	if (dark <= 0.0f) {
 		return;
 	}
@@ -1039,6 +1164,10 @@ static void R_AtmosInfo_f(void)
 			ri.Printf(PRINT_ALL, "%s\n", line);
 		}
 	}
+	if (atmos.sunlight < 1.0f) {
+		ri.Printf(PRINT_ALL, "The map's sun (moon): %g of it (the sunlight line)%s\n", atmos.sunlight,
+			atmos.sunlight <= 0.0f ? ", none: no shadows from it, nothing lit by it" : "");
+	}
 	{
 		vec2_t dir;
 		float  strength;
@@ -1090,6 +1219,18 @@ static void R_AtmosInfo_f(void)
 		g.gamma[1], g.gamma[2], g.gain[0], g.gain[1], g.gain[2]);
 	ri.Printf(PRINT_ALL, "  contrast %g  saturation %g  vibrance %g  vignette %g  grain %g\n", g.contrast, g.saturation,
 		g.vibrance, g.vignette, g.grain);
+}
+
+/*
+=============
+R_AtmosNewWorld
+
+A map loading: its sun is worldspawn's again, for the sunlight line.
+=============
+*/
+void R_AtmosNewWorld(void)
+{
+	atmos.sunMap[0] = '\0';
 }
 
 static void R_AtmosReload_f(void)

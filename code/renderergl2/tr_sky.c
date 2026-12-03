@@ -885,6 +885,10 @@ Other things could be stuck in here, like birds in the sky, etc
 ================
 */
 void RB_StageIteratorSky( void ) {
+	// Added in OPM: the sky's clouds take its colours (tr_skyclouds.c),
+	// even under lightning's r_fastsky
+	RB_SkyCloudsSawSky( tess.shader );
+
 	if ( r_fastsky->integer ) {
 		return;
 	}
