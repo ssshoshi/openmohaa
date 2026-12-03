@@ -46,6 +46,7 @@ static cvar_t *cg_flashlightScale;
 static cvar_t *cg_flashlightIcon;
 static cvar_t *cg_flashlightSmooth;
 static cvar_t *cg_flashlightDebug;
+static cvar_t *cg_flashlightFollow;
 
 static qhandle_t   flModel;
 static qhandle_t   flIcon;
@@ -61,6 +62,7 @@ typedef struct {
     int    time;
     vec3_t local;
     float  yaw;
+    vec2_t look; // the player's own: the beam's pitch and yaw, after the view
 } flSmooth_t;
 
 static flSmooth_t flSmooth[MAX_GENTITIES];
@@ -78,6 +80,9 @@ void CG_InitFlashlight(void)
     // How long (seconds) it takes to settle after the chest moves
     cg_flashlightSmooth = cgi.Cvar_Get("cg_flashlightSmooth", "0.12", 0);
     cg_flashlightDebug  = cgi.Cvar_Get("cg_flashlightDebug", "0", 0);
+    // The player's own aims where the player looks, this many seconds behind
+    // (0: the way the chest faces, like everyone else's)
+    cg_flashlightFollow = cgi.Cvar_Get("cg_flashlightFollow", "0.25", 0);
     // The HUD shows the flashlight while it is on
     cg_flashlightIcon = cgi.Cvar_Get("cg_flashlightIcon", "1", CVAR_ARCHIVE);
 
@@ -238,9 +243,23 @@ void CG_Flashlight(centity_t *cent, refEntity_t *body, int renderfx)
         for (k = 0; k < 3; k++) {
             VectorMA(fl.origin, sm->local[k], body->axis[k], fl.origin);
         }
-        angles[1] += sm->yaw;
-        AnglesToAxis(angles, turn);
-        MatrixMultiply(turn, body->axis, fl.axis);
+        if (s->number == cg.snap->ps.clientNum && cg_flashlightFollow->value > 0) {
+            // The player's own follows where the player looks, a moment
+            // behind, as a hand on the chest would turn it
+            const float *view = cg.predicted_player_state.viewangles;
+            const float  f    = dt >= 0 && dt <= 250 ? 1.0f - expf(-dt / (1000.0f * cg_flashlightFollow->value)) : 1.0f;
+
+            sm->look[0] += (AngleNormalize180(view[PITCH]) - sm->look[0]) * f;
+            sm->look[1] += AngleNormalize180(view[YAW] - sm->look[1]) * f;
+            sm->look[1] = AngleNormalize180(sm->look[1]);
+            angles[PITCH] = sm->look[0];
+            angles[YAW] += sm->look[1];
+            AnglesToAxis(angles, fl.axis);
+        } else {
+            angles[1] += sm->yaw;
+            AnglesToAxis(angles, turn);
+            MatrixMultiply(turn, body->axis, fl.axis);
+        }
         VectorCopy(fl.origin, fl.oldorigin);
         fl.scale *= body->scale > 0 ? body->scale : 1.0f;
     }
@@ -276,8 +295,12 @@ void CG_Flashlight(centity_t *cent, refEntity_t *body, int renderfx)
 
 void CG_DrawFlashlight(void)
 {
-    const float size = 40.0f;
+    // In the row of the items the player carries (global/items.scr draws
+    // them with huddraw 21-26, right to left from the top right corner, 64
+    // by 64, 70 apart), in its first free slot
+    const float sx = cgs.uiHiResScale[0], sy = cgs.uiHiResScale[1];
     vec4_t      color;
+    int         slot, j;
 
     if (!cg.snap || !cg_flashlightIcon->integer || cg.snap->ps.stats[STAT_HEALTH] <= 0) {
         return;
@@ -290,11 +313,18 @@ void CG_DrawFlashlight(void)
     if (!flIcon) {
         return;
     }
-    // bottom left, above the compass's corner, a little dimmed like the HUD
-    VectorSet4(color, 1.0f, 1.0f, 1.0f, 0.85f);
+    slot = 1;
+    for (j = 1; j <= 6; j++) {
+        const int e = 20 + j;
+
+        if (e < MAX_HUDDRAW_ELEMENTS && cgi.HudDrawElements[e].hShader && cgi.HudDrawElements[e].vColor[3] > 0) {
+            slot = j + 1;
+        }
+    }
+    VectorSet4(color, 1.0f, 1.0f, 1.0f, 0.7f);
     cgi.R_SetColor(color);
     cgi.R_DrawStretchPic(
-        8.0f, cgs.glconfig.vidHeight - size - 112.0f, size, size, 0, 0, 1, 1, flIcon
+        cgs.glconfig.vidWidth + (-70.0f * slot - 8.0f) * sx, 8.0f * sy, 64.0f * sx, 64.0f * sy, 0, 0, 1, 1, flIcon
     );
     cgi.R_SetColor(NULL);
 }
