@@ -1836,7 +1836,12 @@ void R_Register( void )
 	r_zproj = ri.Cvar_Get( "r_zproj", "64", CVAR_ARCHIVE );
 	r_stereoSeparation = ri.Cvar_Get( "r_stereoSeparation", "64", CVAR_ARCHIVE );
 	r_ignoreGLErrors = ri.Cvar_Get( "r_ignoreGLErrors", "1", CVAR_ARCHIVE );
-	r_fastsky = ri.Cvar_Get( "r_fastsky", "0", CVAR_ARCHIVE );
+	// Fixed in OPM: not archived, as in GL1. global/weather.scr flashes
+	// lightning by setting r_fastsky 1 and back to 0; archived, a game that
+	// quit or saved the config mid-flash kept a flat, cloudless sky for good.
+	// A config written before this still has it as seta: drop that flag too.
+	r_fastsky = ri.Cvar_Get( "r_fastsky", "0", 0 );
+	r_fastsky->flags &= ~CVAR_ARCHIVE;
 	r_inGameVideo = ri.Cvar_Get( "r_inGameVideo", "1", CVAR_ARCHIVE );
 	r_drawSun = ri.Cvar_Get( "r_drawSun", "0", CVAR_ARCHIVE );
 	r_dynamiclight = ri.Cvar_Get( "r_dynamiclight", "1", CVAR_ARCHIVE );
