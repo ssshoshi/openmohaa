@@ -1408,8 +1408,10 @@ static void GLSL_GetShaderHeader( GLenum shaderType, const GLchar *extra, char *
 
 	fbufWidthScale = 1.0f / ((float)glConfig.vidWidth);
 	fbufHeightScale = 1.0f / ((float)glConfig.vidHeight);
+	// (OPM: in full: %f keeps six places, and at 2560 across what is read by it was
+	// up to two and a half pixels off at the right of the view)
 	Q_strcat(dest, size,
-			 va("#ifndef r_FBufScale\n#define r_FBufScale vec2(%f, %f)\n#endif\n", fbufWidthScale, fbufHeightScale));
+			 va("#ifndef r_FBufScale\n#define r_FBufScale vec2(%.12f, %.12f)\n#endif\n", fbufWidthScale, fbufHeightScale));
 
 	// Added in OPM: the realtime lights, and for the particles lit at their
 	// corners (USE_RTLIGHT_PARTICLES), the vertex shader too

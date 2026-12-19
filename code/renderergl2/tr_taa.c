@@ -451,6 +451,14 @@ void RB_TaaOpaqueDone(void)
 		qglDepthFunc(GL_LEQUAL);
 		qglColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
 		GL_State(GLS_DEFAULT);
+
+		// and into the copy, which soft particles fade by and water takes its
+		// depth from: left as it was, it had the thing in front in those pixels,
+		// and the smoke drawn there faded to nothing and the water had no colour
+		FBO_BlitFromTexture(tr.renderDepthImage, whole, NULL, tr.hdrDepthFbo, NULL, NULL, NULL, 0);
+		FBO_Bind(fbo);
+		qglViewport(box[0], box[1], box[2], box[3]);
+		qglScissor(box[0], box[1], box[2], box[3]);
 	}
 
 	GL_SetProjectionMatrix(backEnd.viewParms.projectionMatrix);
