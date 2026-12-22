@@ -12,6 +12,10 @@ Close on the wall lies a layer of dense dark clusters; over the lumps stand spra
 stem in and tip up and out, lit as the lump they are on; along the top loose shoots
 stand up out of it. Far off (r_floraLod) fewer, larger ones do.
 
+A field wall's top with leaves painted on it (the bocage's) gets caps instead: leaves
+lying on the stone and hanging over its edges, with a sprig here and there no more than
+CAP_RISE high, for the player and the enemy see and shoot over it.
+
 Model space: x along the wall, y out from it, z up, the foot at the origin.
 
 The leaves' texture is made from the bush pack's spray atlas when the player has it
@@ -34,6 +38,7 @@ HEIGHTS = (176, 232, 304, 400, 500)
 SHAPES = "abcdef"
 WIDTH = 128.0
 LOD = 1000.0
+CAP_WIDTH = 56.0  # a stretch of what creeps over a field wall's top
 CELL = 512  # the atlas: four shades of cluster across, TONES of green down
 TONES = 2
 
@@ -45,17 +50,22 @@ RULES = """// OPM (tools/flora/hedges.py): the maps' hedges, walls with a pictur
 //   width <w>                          the stretch of wall one is for
 //   hedge <shader> <share>             a hedge, and how much of its height the picture's
 //                                      leaves fill (over them it is cut out)
+//   capwidth <w>                       the stretch of wall top one of bush_hedgecap_<shape>.tik is for
+//   cap <shader>                       a wall's top, for those
 // A shader may end in *; the first line that fits counts.
 
 heights %s
 shapes %s
 width %g
+capwidth %g
 
 hedge textures/wilderness/m3l3hedgerow* 0.88
 hedge textures/misc_outside/hedgerowsml* 0.88
 hedge textures/misc_outside/hedgerow 0.88
 hedge textures/misc_outside/hedgerow_culled* 0.88
 hedge textures/tanatural/ta_hedgerow* 0.88
+
+cap textures/misc_outside/bocage_fencetop
 """
 
 
@@ -172,6 +182,44 @@ def _top(mesh, rng, rise, height, step, size, bend):
              _norm(np.array([0.0, 0.25 + 0.02 * out, 0.9])), 0.12, bend)
 
 
+CAP_RISE = 14.0
+UP = np.array([0.0, 0.0, 1.0])
+
+
+def build_cap(shape, new_mesh):
+    """One strip of a wall's top (they lie in pairs, some 20 units wide each, down from
+    the ridge), its leaves over both its edges: those on the inner go into the stone."""
+    rng = np.random.default_rng(4000 + SHAPES.index(shape))
+    meshes = []
+    for name, every, size, bend in (("leaves", 1, 25.0, 2), ("leaves_far", 3, 40.0, 1)):
+        mesh = new_mesh(name)
+        for k in range(0, 30, every):  # lying on it
+            a = rng.uniform(0, 2 * math.pi)
+            d = _norm(np.array([math.cos(a), math.sin(a), rng.uniform(0.0, 0.3)]))
+            up = _norm(np.array([rng.normal(0, 0.4), rng.normal(0, 0.4), 1.0]))
+            s = size * rng.uniform(0.75, 1.2)
+            p = np.array([(k + rng.uniform(0, 1)) / 30 * CAP_WIDTH * 1.25 - CAP_WIDTH * 0.625,
+                          rng.uniform(-8, 8), rng.uniform(1.0, 4.0)])
+            card(mesh, p - d * s * 0.5, d, _norm(np.cross(d, up)), s, s, int(rng.choice((0, 1, 1, 2, 3))) + 4 * int(rng.random() < 0.3),
+                 up, 0.12, bend)
+        for k in range(0, 26, every):  # over its edges, some a long way down
+            out = 1.0 if k & 1 else -1.0
+            d = _norm(np.array([rng.normal(0, 0.45), out * rng.uniform(0.25, 0.6), -1.0]))
+            n = _norm(np.array([rng.normal(0, 0.2), out, 0.4]))
+            s = size * rng.uniform(0.6, 1.35)
+            p = np.array([(k + rng.uniform(0, 1)) / 26 * CAP_WIDTH * 1.2 - CAP_WIDTH * 0.6, out * rng.uniform(8, 12), rng.uniform(2, 6)])
+            card(mesh, p, d, _norm(np.cross(d, n)), s, s, int(rng.choice((0, 0, 1, 2, 3))) + 4 * int(rng.random() < 0.3), n, 0.0, bend)
+        for k in range(0, 8, every):  # and up
+            s = rng.uniform(0.8, 1.2) * 18.0
+            yaw = rng.uniform(0, math.pi)
+            d = _norm(np.array([rng.normal(0, 0.4), rng.normal(0, 0.4), 1.0]))
+            side = np.array([math.cos(yaw), math.sin(yaw), 0.0])
+            p = np.array([rng.uniform(-0.5, 0.5) * CAP_WIDTH, rng.uniform(-7, 7), rng.uniform(0.5, 1.0) * CAP_RISE - s])
+            card(mesh, p, d, _norm(side - d * side.dot(d)), s, s, int(rng.integers(1, 3)), UP, 0.1, bend)
+        meshes.append(mesh)
+    return meshes
+
+
 def build(height, shape, new_mesh):
     rng = np.random.default_rng(1000 + height * 7 + SHAPES.index(shape))
     lumps = Lumps(rng, height)
@@ -251,24 +299,29 @@ def _cluster(sprays, rng, count, dark, size):
 
 
 def textures(tex, far_leaves):
-    rng = np.random.default_rng(5)
     sprays = _sprays(tex)
     # the wall's own picture's green, as dark as it (measured on screen, r_hedges 0 beside 1):
     # much darker than the open bushes'; and another shrub's among it, a little yellower
-    tones = np.array([[0.48, 0.56, 0.46], [0.54, 0.59, 0.46]], np.float32)
+    _atlas(tex, far_leaves, sprays, "hedge_leaves", ((0.48, 0.56, 0.46), (0.54, 0.59, 0.46)), (0.58, 0.94, 1.44, 0.28))
+    # the moss of the wall tops is a good deal lighter than any hedge
+    _atlas(tex, far_leaves, sprays, "hedge_cap", ((0.80, 0.92, 0.70), (0.95, 1.00, 0.66)), (0.75, 1.0, 1.35, 0.50))
+
+
+def _atlas(tex, far_leaves, sprays, name, tones, darks):
+    rng = np.random.default_rng(5)
     h = CELL
     out, nout = np.zeros((TONES * h, 4 * h, 4), np.float32), np.zeros((TONES * h, 4 * h, 3), np.float32)
-    for row, tone in enumerate(tones):
-        for col, (count, dark) in enumerate(((9, 0.58), (8, 0.94), (7, 1.44), (16, 0.28))):
+    for row, tone in enumerate(np.array(tones, np.float32)):
+        for col, (count, dark) in enumerate(zip((9, 8, 7, 16), darks)):
             rgb, a, n = _cluster(sprays, rng, count, dark, h)
             rgb = paint.bleed(rgb * tone, a, 8)
             out[row * h:(row + 1) * h, col * h:(col + 1) * h] = np.dstack([rgb, a])
             nout[row * h:(row + 1) * h, col * h:(col + 1) * h] = n
-    save = lambda arr, mode, name, size=None: _save(arr, mode, os.path.join(tex, name), size)  # noqa: E731
-    save(out, "RGBA", "hedge_leaves.tga")
-    save((nout + 1.0) * 127.5, "RGB", "hedge_leaves_n.tga")
-    save(far_leaves(out), "RGBA", "hedge_leaves_far.tga", (1024, 512))
-    Image.new("RGB", (64, 64), (128, 128, 255)).save(os.path.join(tex, "hedge_leaves_far_n.tga"))
+    save = lambda arr, mode, end, size=None: _save(arr, mode, os.path.join(tex, name + end + ".tga"), size)  # noqa: E731
+    save(out, "RGBA", "")
+    save((nout + 1.0) * 127.5, "RGB", "_n")
+    save(far_leaves(out), "RGBA", "_far", (1024, 512))
+    Image.new("RGB", (64, 64), (128, 128, 255)).save(os.path.join(tex, name + "_far_n.tga"))
 
 
 def _save(arr, mode, path, size=None):
@@ -278,19 +331,24 @@ def _save(arr, mode, path, size=None):
 
 # --------------------------------------------------------------------------- files
 
-SHADER = """opm_flora/hedge_leaves%(f)s
+SHADER = """opm_flora/%(t)s%(f)s
 {
-	qer_editorimage textures/opm/flora/hedge_leaves%(f)s.tga
+	qer_editorimage textures/opm/flora/%(t)s%(f)s.tga
 	cull none
 	surfaceparm foliage
 	{
-		map textures/opm/flora/hedge_leaves%(f)s.tga
+		map textures/opm/flora/%(t)s%(f)s.tga
 		depthWrite
 		alphaFunc GE128
 		rgbGen vertex
 		alphaGen %(gen)s %(lod)d %(range)d
-	}
+%(dull)s	}
 }
+"""
+
+# leaves that lie flat would each shine whole, like a tile, at a low light
+DULL = """		specularReflectance 0.005
+		gloss 0.05
 """
 
 TIK = """TIKI
@@ -298,15 +356,15 @@ setup
 {
 	scale 1
 	path models/static/natural
-	skelmodel opm_hedge_%(n)s.skd
+	skelmodel opm_hedge%(n)s.skd
 	lod_scale 100
-	surface leaves shader opm_flora/hedge_leaves
-	surface leaves_far shader opm_flora/hedge_leaves_far
+	surface leaves shader opm_flora/%(t)s
+	surface leaves_far shader opm_flora/%(t)s_far
 }
 
 animations
 {
-	idle     opm_hedge_%(n)s.skc
+	idle     opm_hedge%(n)s.skc
 }
 """
 
@@ -315,19 +373,20 @@ def make(out, new_mesh, to_skd, write, with_textures, far_leaves):
     """Every hedge model, its rules and (in `out`, after the bushes' own) its texture; its shaders returned."""
     class Kind:
         bone = "Box01"
-    for h in HEIGHTS:
+    for h in (0,) + HEIGHTS:
         for s in SHAPES:
-            n = "%d%s" % (h, s)
-            meshes = build(h, s, new_mesh)
-            model, anim, lo, hi = to_skd("hedge_" + n, Kind, meshes)
-            write(os.path.join(out, "models/static/natural/opm_hedge_%s.skd" % n), model)
-            write(os.path.join(out, "models/static/natural/opm_hedge_%s.skc" % n), anim)
-            write(os.path.join(out, "models/static/bush_hedge_%s.tik" % n), TIK % {"n": n})
-            print("hedge_%-6s %s  %.0f x %.0f x %.0f" % (n, "  ".join(
+            n = "_%d%s" % (h, s) if h else "cap_" + s
+            meshes = build(h, s, new_mesh) if h else build_cap(s, new_mesh)
+            model, anim, lo, hi = to_skd("hedge" + n, Kind, meshes)
+            write(os.path.join(out, "models/static/natural/opm_hedge%s.skd" % n), model)
+            write(os.path.join(out, "models/static/natural/opm_hedge%s.skc" % n), anim)
+            write(os.path.join(out, "models/static/bush_hedge%s.tik" % n), TIK % {"n": n, "t": "hedge_leaves" if h else "hedge_cap"})
+            print("hedge%-7s %s  %.0f x %.0f x %.0f" % (n, "  ".join(
                 "%s %d (%d)" % (m.name, m.count(), len(m.surfaces)) for m in meshes), *(hi - lo)))
-    write(os.path.join(out, "models/static/opm_hedges.txt"), RULES % (" ".join(map(str, HEIGHTS)), SHAPES, WIDTH))
+    write(os.path.join(out, "models/static/opm_hedges.txt"), RULES % (" ".join(map(str, HEIGHTS)), SHAPES, WIDTH, CAP_WIDTH))
     if with_textures:
         os.makedirs(os.path.join(out, "textures/opm/flora"), exist_ok=True)
         textures(os.path.join(out, "textures/opm/flora"), far_leaves)
-    return "".join(SHADER % dict(f=f, gen=g, lod=LOD, range=LOD * 0.25) for f, g in
+    return "".join(SHADER % dict(t=t, dull=DULL if t == "hedge_cap" else "", f=f, gen=g, lod=LOD, range=LOD * 0.25)
+                   for t in ("hedge_leaves", "hedge_cap") for f, g in
                    (("", "distFade"), ("_far", "oneMinusDistFade")))

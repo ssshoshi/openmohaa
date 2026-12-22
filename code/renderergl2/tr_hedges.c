@@ -28,6 +28,9 @@ Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA  02110-1301  USA
 // hedge a WIDTH of wall wide, of a few heights, scaled to the wall and turned to
 // face as it does. The wall itself stays, the dark inside of the hedge.
 //
+// A field wall's top painted with leaves (the bocage's) gets leaves lying on it
+// and hanging over its edges, low, for it is seen and shot over: caps.
+//
 // They are static models added after the map's own as it loads, so all that is
 // a remade bush's is theirs: the wind, the far models, the shadows, the sun
 // through the leaves, giving way to who brushes past, shaking in a blast. Only
@@ -50,7 +53,7 @@ Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA  02110-1301  USA
 
 typedef struct {
     char  shader[MAX_QPATH];
-    float share; // how much of the wall's height its picture's leaves fill
+    float share; // how much of the wall's height its picture's leaves fill; < 0: a wall's top
 } hedgeRule_t;
 
 typedef struct {
@@ -77,7 +80,7 @@ static struct {
     int         heights[HEDGE_MAX_HEIGHTS];
     int         numHeights;
     char        shapes[16];
-    float       width;
+    float       width, capWidth;
 
     hedgeTri_t *tris;
     int         numTris;
@@ -120,6 +123,7 @@ static qboolean R_HedgesReadRules(void)
     hedges.numHeights = 0;
     hedges.shapes[0]  = 0;
     hedges.width      = 128.0f;
+    hedges.capWidth   = 56.0f;
 
     if (ri.FS_ReadFileEx(HEDGE_RULES, (void **)&text, qtrue) <= 0 || !text) {
         return qfalse;
@@ -141,6 +145,15 @@ static qboolean R_HedgesReadRules(void)
         } else if (!Q_stricmp(token, "width")) {
             hedges.width = atof(COM_ParseExt((char **)&p, qfalse));
             hedges.width = Q_max(16.0f, hedges.width);
+        } else if (!Q_stricmp(token, "capwidth")) {
+            hedges.capWidth = atof(COM_ParseExt((char **)&p, qfalse));
+            hedges.capWidth = Q_max(16.0f, hedges.capWidth);
+        } else if (!Q_stricmp(token, "cap")) {
+            token = COM_ParseExt((char **)&p, qfalse);
+            if (hedges.numRules < HEDGE_MAX_RULES && token[0]) {
+                Q_strncpyz(hedges.rules[hedges.numRules].shader, token, sizeof(hedges.rules[0].shader));
+                hedges.rules[hedges.numRules++].share = -1.0f;
+            }
         } else if (!Q_stricmp(token, "hedge")) {
             char  shader[MAX_QPATH];
             float share;
@@ -162,7 +175,8 @@ static qboolean R_HedgesReadRules(void)
     return hedges.numRules && hedges.numHeights && hedges.shapes[0];
 }
 
-// How much of its height the hedge's leaves fill, or 0: the shader is no hedge
+// How much of its height the hedge's leaves fill, less than 0 for a wall's top, or 0:
+// the shader is no hedge
 static float R_HedgeShare(const char *shader)
 {
     int i;
@@ -235,8 +249,9 @@ static void R_HedgePatch(const drawVert_t *cp, int width, int height)
     }
 }
 
-// The wall cut by the upright plane at `at` along `dir`: its lowest and highest
-static qboolean R_HedgeCut(const vec3_t dir, float at, hedgeCut_t *cut)
+// The wall cut by the upright plane at `at` along `dir`: its least and most along
+// `axis` (up: its foot and its top)
+static qboolean R_HedgeCut(const vec3_t dir, float at, const vec3_t axis, hedgeCut_t *cut)
 {
     qboolean any = qfalse;
     int      i, k;
@@ -258,10 +273,10 @@ static qboolean R_HedgeCut(const vec3_t dir, float at, hedgeCut_t *cut)
             }
             f = d[k] / (d[k] - d[n]);
             R_HedgeLerp(t->xyz[k], f, t->xyz[n], p);
-            if (!any || p[2] < cut->foot[2]) {
+            if (!any || DotProduct(p, axis) < DotProduct(cut->foot, axis)) {
                 VectorCopy(p, cut->foot);
             }
-            if (!any || p[2] > cut->top[2]) {
+            if (!any || DotProduct(p, axis) > DotProduct(cut->top, axis)) {
                 VectorCopy(p, cut->top);
             }
             any = qtrue;
@@ -379,6 +394,7 @@ static void R_HedgeAdd(const vec3_t foot, const vec3_t top, const vec3_t out, fl
 static void R_HedgeWall(const vec3_t facing, float share, qboolean bothSides, int room)
 {
     hedgeCut_t cuts[HEDGE_CUTS];
+    const vec3_t up = { 0.0f, 0.0f, 1.0f };
     vec3_t     out, dir;
     float      lo = 0.0f, hi = 0.0f, width;
     int        i, k, n, side, numCuts = 0;
@@ -403,7 +419,7 @@ static void R_HedgeWall(const vec3_t facing, float share, qboolean bothSides, in
     }
 
     for (i = 0; i < HEDGE_CUTS; i++) {
-        if (!R_HedgeCut(dir, lo + (hi - lo) * (0.004f + 0.992f * i / (HEDGE_CUTS - 1)), &cuts[numCuts])) {
+        if (!R_HedgeCut(dir, lo + (hi - lo) * (0.004f + 0.992f * i / (HEDGE_CUTS - 1)), up, &cuts[numCuts])) {
             continue;
         }
         cuts[numCuts].along = 0.0f;
@@ -451,6 +467,99 @@ static void R_HedgeWall(const vec3_t facing, float share, qboolean bothSides, in
             R_HedgeAdd(foot, top, face, width, share, room);
             VectorNegate(face, face);
         }
+    }
+}
+
+// A wall's top, a long narrow strip of triangles: caps laid along its middle
+static void R_HedgeCap(int room)
+{
+    vec3_t dir = { 0, 0, 0 }, side, e;
+    float  longest = 0.0f, lo = 0.0f, hi = 0.0f;
+    int    i, k, n;
+
+    // the way it runs: its longest edge's (a quad's diagonal is near enough, for
+    // what lies on it follows the middle of each cut)
+    for (i = 0; i < hedges.numTris; i++) {
+        for (k = 0; k < 3; k++) {
+            const float *a = hedges.tris[i].xyz[k], *b = hedges.tris[i].xyz[(k + 1) % 3];
+            float        len;
+
+            VectorSet(e, b[0] - a[0], b[1] - a[1], 0.0f);
+            len = VectorNormalize(e);
+            if (len > longest) {
+                longest = len;
+                VectorCopy(e, dir);
+            }
+        }
+    }
+    if (longest < 12.0f) {
+        return;
+    }
+    VectorSet(side, -dir[1], dir[0], 0.0f);
+    for (i = 0; i < hedges.numTris; i++) {
+        for (k = 0; k < 3; k++) {
+            const float d = DotProduct(hedges.tris[i].xyz[k], dir);
+
+            lo = (!i && !k) ? d : Q_min(lo, d);
+            hi = (!i && !k) ? d : Q_max(hi, d);
+        }
+    }
+
+    n = Q_max(1, (int)((hi - lo) / hedges.capWidth + 0.5f));
+    for (i = 0; i < n && hedges.numFound < HEDGE_MAX && hedges.numFound < room; i++) {
+        const float  step = (hi - lo) / n;
+        hedge_t     *h = &hedges.found[hedges.numFound];
+        hedgeCut_t   at, from, to;
+        vec3_t       run, start, end;
+        trace_t      trace;
+        unsigned int seed;
+
+        if (!R_HedgeCut(dir, lo + (i + 0.5f) * step, side, &at) || !R_HedgeCut(dir, lo + (i + 0.2f) * step, side, &from)
+            || !R_HedgeCut(dir, lo + (i + 0.8f) * step, side, &to)) {
+            continue;
+        }
+        R_HedgeLerp(at.foot, 0.5f, at.top, h->origin);
+        // the other half of a strip in two triangles lays none on the first's
+        for (k = 0; k < hedges.numFound; k++) {
+            if (DistanceSquared(hedges.found[k].origin, h->origin) < Square(15.0f)) {
+                break;
+            }
+        }
+        if (k < hedges.numFound) {
+            continue;
+        }
+        // under something solid: not seen
+        VectorCopy(h->origin, start);
+        VectorCopy(h->origin, end);
+        start[2] += 12.0f;
+        end[2] += 13.0f;
+        ri.CM_BoxTrace(&trace, start, end, vec3_origin, vec3_origin, 0, CONTENTS_SOLID, qfalse);
+        if (trace.startsolid || trace.allsolid) {
+            continue;
+        }
+
+        seed = (unsigned int)((int)h->origin[0] * 73856093) ^ (unsigned int)((int)h->origin[1] * 19349663) ^ (unsigned int)(hedges.numFound + 1) * 83492791u;
+        R_HedgeRand(&seed);
+        for (k = 0; k < 3; k++) {
+            run[k] = (to.foot[k] + to.top[k] - from.foot[k] - from.top[k]) * 0.5f;
+        }
+        if (VectorNormalize(run) < 1.0f) {
+            continue;
+        }
+        if (R_HedgeRand(&seed) < 0.5f) { // (either way round)
+            VectorNegate(run, run);
+        }
+        h->angles[PITCH] = -RAD2DEG(asin(Com_Clamp(-1.0f, 1.0f, run[2])));
+        h->angles[YAW]   = RAD2DEG(atan2(run[1], run[0]));
+        h->angles[ROLL]  = 0.0f;
+        h->scale         = 0.88f + 0.27f * R_HedgeRand(&seed);
+        h->height        = 14.0f;
+        h->shape         = (int)(R_HedgeRand(&seed) * strlen(hedges.shapes)) % (int)strlen(hedges.shapes);
+        VectorSet(h->out, 0.0f, 0.0f, 1.0f);
+        VectorCopy(h->origin, h->light);
+        h->light[2] += 24.0f;
+        Com_sprintf(h->model, sizeof(h->model), "static/bush_hedgecap_%c.tik", hedges.shapes[h->shape]);
+        hedges.numFound++;
     }
 }
 
@@ -508,7 +617,7 @@ int R_HedgesFind(const byte *fileBase, dheader_t *header, int room)
             continue;
         }
         share = R_HedgeShare(dshaders[shaderNum].shader);
-        if (share <= 0.0f) {
+        if (share == 0.0f) {
             continue;
         }
 
@@ -550,6 +659,12 @@ int R_HedgesFind(const byte *fileBase, dheader_t *header, int room)
             }
         }
         walls++;
+        if (share < 0.0f) {
+            if (facing[2] > 0.6f) {
+                R_HedgeCap(room);
+            }
+            continue;
+        }
         // (one drawn from both sides has leaves on both)
         R_HedgeWall(facing, share, R_FindShader(dshaders[shaderNum].shader, LIGHTMAP_NONE, qtrue)->cullType == CT_TWO_SIDED, room);
     }
