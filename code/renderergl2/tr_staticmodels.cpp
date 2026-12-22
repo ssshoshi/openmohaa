@@ -340,7 +340,7 @@ static void R_SeatStaticFlora(void)
         vec3_t                  start, end;
         trace_t                 trace;
 
-        if (!R_StaticFloraRemade(pSM)) {
+        if (pSM->hedge || !R_StaticFloraRemade(pSM)) { // (a hedge is stood on it as it is made)
             continue;
         }
         foot = size * 0.04f; // (as far out as the roots spread)
@@ -457,7 +457,7 @@ void R_InitStaticModels(void)
         // Added in OPM
         //  where the map placed it (RE_SetStaticModelTransform)
         VectorCopy(pSM->origin, pSM->baseOrigin);
-        VectorCopy(pSM->origin, pSM->lightOrigin);
+        VectorCopy(pSM->hedge ? pSM->hedgeLight : pSM->origin, pSM->lightOrigin);
         AxisCopy(pSM->axis, pSM->baseAxis);
         pSM->moved    = qfalse;
         pSM->rtCaster = 0;

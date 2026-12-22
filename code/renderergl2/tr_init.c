@@ -1954,6 +1954,7 @@ void R_Register( void )
 	ri.Cvar_SetDescription(r_floraWind, "How far the wind moves remade trees and bushes: trunks bend, boughs sway and leaves flutter, harder under a gust (1: as made, 0 still; r_wind and the map's wind scale it too)");
 	// Added in OPM: grass tufts on grass ground (tr_groundcover.c)
 	R_GroundCoverRegisterCvars();
+	R_HedgesRegisterCvars(); // Added in OPM
 	R_WaterRegisterCvars();
 	R_LensRegisterCvars();
 	R_BloomRegisterCvars();

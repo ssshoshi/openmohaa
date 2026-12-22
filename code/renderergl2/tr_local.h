@@ -1916,6 +1916,10 @@ typedef struct cStaticModelUnpacked_s {
     // where the light grid is read for it: where the map put it, though a remade
     // tree is set down onto the ground (R_SeatStaticFlora)
     vec3_t         lightOrigin;
+    // a stretch of hedge the renderer stands along a wall (tr_hedges.c), not the
+    // map's; its light is read out in front of the wall
+    qboolean       hedge;
+    vec3_t         hedgeLight;
 } cStaticModelUnpacked_t;
 
 typedef struct refSprite_s {
@@ -4300,6 +4304,11 @@ qboolean R_ImageFileSize( const char *name, int *width, int *height );
 void R_LoadImageUncompressed(const char *name, byte **pic, int *width, int *height, GLenum *picFormat);
 void R_LightScaleTexture(byte *in, int inwidth, int inheight, qboolean only_gamma);
 void R_GroundCoverLoadWorld(const byte *fileBase, dheader_t *header);
+
+// tr_hedges.c: leaves along the maps' hedge walls (Added in OPM)
+void R_HedgesRegisterCvars(void);
+int  R_HedgesFind(const byte *fileBase, dheader_t *header, int room);
+void R_HedgesTake(cStaticModelUnpacked_t *out);
 void R_GroundCoverFree(void);
 void R_AddGroundCoverSurfaces(void);
 void R_GroundCoverInfo_f(void);

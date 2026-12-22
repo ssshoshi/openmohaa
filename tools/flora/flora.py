@@ -27,6 +27,9 @@ Trees the player has as modelled packs of their own are made from those
 instead, read where they lie and never committed: the winter pines
 (tools/flora/pines.py) and the birch and the common tree (tools/flora/packs.py).
 
+The hedges ("hedges") are not a map's models but its walls with a picture of leaves on
+them, which the renderer stands models of leaves along (tools/flora/hedges.py).
+
 Model space is the game's: z up, units as the map's. The one bone turns the
 file's y up (as the game's own trees have it).
 """
@@ -42,6 +45,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HERE, "..", "blender", "io_scene_mohaa"))
 from mohaa import skc, skd  # noqa: E402
 
+import hedges  # noqa: E402
 import paint  # noqa: E402
 import packs  # noqa: E402
 import pines  # noqa: E402
@@ -632,7 +636,7 @@ def main():
     shaders = ""
     # the winter trees from the player's pine collection, when they have it (tools/flora/pines.py)
     pine_src = pines.source()
-    if pine_src:
+    if pine_src and (not args.species or any(n in pines.PINES for n in args.species)):  # (slow to read)
         print("pines from %s" % pine_src)
         pine_parts = pines.load(pine_src)
         pine_trees = pines.trees(pine_parts)
@@ -640,7 +644,10 @@ def main():
             pines.textures(pine_src, os.path.join(args.out, "textures/opm/flora"))
     made = set()  # (the models made from the player's packs)
     extra = packs.extra(SPECIES)  # (models made only from the player's packs: hazel_hw, sapling)
-    for name in args.species or list(SPECIES) + list(extra):
+    wanted = args.species or list(SPECIES) + list(extra) + ["hedges"]
+    for name in wanted:
+        if name == "hedges":  # (last: its leaves are the bushes')
+            continue
         if pine_src and name in pines.PINES:
             sp, cfg = SPECIES[name], pines.PINES[name]
             meshes = pines.build(pine_parts, pine_trees[cfg["tree"]], sp.height, sp.radius, cfg["lod"],
@@ -698,6 +705,8 @@ def main():
         print("%-12s bark %5d tris (%d surfaces)  leaves %5d tris (%d surfaces)  %.0f x %.0f x %.0f"
               % (name, bark.count(), len(bark.surfaces), leaves.count(), len(leaves.surfaces),
                  hi[0] - lo[0], hi[1] - lo[1], hi[2] - lo[2]))
+    if "hedges" in wanted:  # the maps' hedge walls (tools/flora/hedges.py)
+        shaders += hedges.make(args.out, Mesh, to_skd, write, not args.no_textures, packs._far_leaves)
     swaps = packs.swaps_text(made)
     if swaps:
         write(os.path.join(args.out, "models/static/opm_swaps.txt"), swaps)
