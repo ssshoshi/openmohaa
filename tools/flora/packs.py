@@ -96,6 +96,12 @@ PACKS = {
 SWAPS = [("tree_oak", 1.2, "oak_large"), ("bush_regularbush", 2.0, "blackthorn_large")]
 
 
+# the bush pack's colours, times this: as the lit leaves of the hedges they stand before
+# (tools/flora/hedges.py), which are as dark as the maps' own pictures of them
+BUSH_TONE = np.array((0.80, 0.90, 0.78), np.float32)
+BUSH_BARK = 0.75
+
+
 def swaps_text(made):
     """opm_swaps.txt for the pack models that were made (names in `made`)."""
     lines = ["// OPM (tools/flora/packs.py): a static model shown as another from a scale up",
@@ -487,8 +493,8 @@ def textures(name, out):
             else:
                 S = 1024
                 rgba = np.asarray(base.convert("RGBA").resize((S, S), Image.LANCZOS), np.float32).copy()
-                if PACKS[name]["pack"] == "bushes":  # (a darker green than the trees': as light as theirs)
-                    rgba[..., :3] *= 1.25
+                if PACKS[name]["pack"] == "bushes":
+                    rgba[..., :3] *= BUSH_TONE
                 rgba[..., :3] = paint.bleed(rgba[..., :3], rgba[..., 3], 8)
             _save(rgba, "RGBA", stem + ".tga")
             _save(_far_leaves(rgba), "RGBA", stem + "_far.tga", (512, 512))
@@ -505,6 +511,8 @@ def textures(name, out):
             rgb = np.asarray(base.convert("RGB"), np.float32)
             if "ao" in p.maps:
                 rgb = _with_ao(rgb, p.maps["ao"])
+            if PACKS[name]["pack"] == "bushes":
+                rgb = rgb * BUSH_BARK
             size = base.size if max(base.size) <= 1024 else (512, 1024) if base.size[1] > base.size[0] else (512, 512)
             _save(rgb, "RGB", stem + ".tga", size)
         if "normal" in p.maps:

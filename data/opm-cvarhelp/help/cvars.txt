@@ -900,6 +900,7 @@ r_groundCoverHeight	0.25	4	code/renderergl2/tr_groundcover.c:185	Scale of the gr
 r_groundCoverMask	0	1	code/renderergl2/tr_groundcover.c:190	Leave out ground cover where the ground's texture is not green (paths, dirt) on surfaces marked grass.
 r_groundCoverWind	0		code/renderergl2/tr_groundcover.c:186	How far the ground cover sways in the wind. 0 holds it still.
 r_hdr	0	1	code/renderergl2/tr_init.c:1569	High dynamic range rendering with tone mapping. Off for MOH:AA: its filmic curve compresses highlights and lifts midtones against how the maps were lit. (OpenGL 2 renderer.)
+r_hedges	0	1	code/renderergl2/tr_hedges.c:104	Leaves standing out from the maps' hedges and lying over the tops of field walls, which are flat with a picture of leaves on them (0: the flat walls). Takes effect as a map loads. (OpenGL 2 renderer.)
 r_ignore			code/renderergl1/tr_init.c:1486	Internal test value used by some debug drawing. Cheat-protected.
 r_ignoreDstAlpha	0	1	code/renderergl2/tr_init.c:1661	Ignore destination alpha blending in shaders; avoids problems on framebuffers without alpha. (OpenGL 2 renderer.)
 r_ignoreFastPath	0	1	code/renderergl1/tr_init.c:1375	Always use the general shader path instead of the fast single-texture path. (OpenGL 1 renderer.)

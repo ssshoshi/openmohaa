@@ -3687,33 +3687,40 @@ void R_CopyStaticModel(cStaticModel_t* pSM, cStaticModelUnpacked_t* pUnpackedSM)
 R_LoadStaticModelDefs
 ================
 */
-void R_LoadStaticModelDefs(lump_t* lump) {
+void R_LoadStaticModelDefs(lump_t* lump, dheader_t* header) {
     int		i;
+    int		numMap, numHedges;
     cStaticModel_t* in;
     cStaticModelUnpacked_t* out;
-
-    if (!lump->filelen) {
-        s_worldData.numStaticModels = 0;
-        s_worldData.staticModels = NULL;
-        return;
-    }
 
     if (lump->filelen % sizeof(cStaticModel_t)) {
         Com_Error(ERR_DROP, "R_LoadStaticModelDefs: funny lump size");
     }
 
-    s_worldData.numStaticModels = lump->filelen / sizeof(cStaticModel_t);
+    // Added in OPM: after the map's own, the leaves that stand along its hedge
+    // walls (tr_hedges.c). The cgame and the server know nothing of them.
+    numMap    = lump->filelen / sizeof(cStaticModel_t);
+    numHedges = R_HedgesFind(fileBase, header, 4000 - numMap);
+
+    if (!numMap && !numHedges) {
+        s_worldData.numStaticModels = 0;
+        s_worldData.staticModels = NULL;
+        return;
+    }
+
+    s_worldData.numStaticModels = numMap + numHedges;
     s_worldData.staticModels = ri.Hunk_Alloc(s_worldData.numStaticModels * sizeof(cStaticModelUnpacked_t), h_dontcare);
 
     in = (cStaticModel_t*)(fileBase + lump->fileofs);
     out = s_worldData.staticModels;
 
     R_BeginModelSwaps();
-    for (i = 0; i < s_worldData.numStaticModels; in++, out++, i++) {
+    for (i = 0; i < numMap; in++, out++, i++) {
         R_CopyStaticModel(in, out);
         // (a big oak shown as a big oak's model, not a young one's blown up: tr_modelswaps.c)
         R_SwapStaticModel(out->model, sizeof(out->model), out->scale);
     }
+    R_HedgesTake(out);
 }
 
 /*
@@ -4262,7 +4269,7 @@ void RE_LoadWorldMap( const char *name ) {
         _R(103);
         _R(104);
         _R(105);
-        R_LoadStaticModelDefs(Q_GetLumpByVersion(header, LUMP_STATICMODELDEF));
+        R_LoadStaticModelDefs(Q_GetLumpByVersion(header, LUMP_STATICMODELDEF), header);
         R_LoadStep( "R_LoadStaticModelDefs" );
         _R(106);
         _R(107);
