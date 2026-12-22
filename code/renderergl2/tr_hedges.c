@@ -68,6 +68,7 @@ typedef struct {
     vec3_t origin, angles, light, out;
     float  scale;
     float  height;
+    int    shape;
 } hedge_t;
 
 static struct {
@@ -99,6 +100,15 @@ void R_HedgesRegisterCvars(void)
 {
     r_hedges = ri.Cvar_Get("r_hedges", "1", CVAR_ARCHIVE);
     ri.Cvar_SetDescription(r_hedges, "Leaves standing out from the maps' hedges, which are flat walls with a picture of leaves on them (0: the flat walls). Takes effect as a map loads.");
+}
+
+// 0 to 1, the same every load
+static float R_HedgeRand(unsigned int *seed)
+{
+    *seed ^= *seed << 13;
+    *seed ^= *seed >> 17;
+    *seed ^= *seed << 5;
+    return (*seed & 0xffff) / 65536.0f;
 }
 
 static qboolean R_HedgesReadRules(void)
@@ -267,7 +277,7 @@ static void R_HedgeAdd(const vec3_t foot, const vec3_t top, const vec3_t out, fl
     vec3_t   start, end, up;
     trace_t  trace;
     float    height, lean, best = 0.0f, ground;
-    int      i, model = 0;
+    int      i, model = 0, shape;
     unsigned int seed;
 
     if (hedges.numFound >= HEDGE_MAX || hedges.numFound >= room) {
@@ -303,26 +313,50 @@ static void R_HedgeAdd(const vec3_t foot, const vec3_t top, const vec3_t out, fl
         }
     }
 
+    h    = &hedges.found[hedges.numFound];
+    seed = (unsigned int)((int)foot[0] * 73856093) ^ (unsigned int)((int)foot[1] * 19349663) ^ (unsigned int)(hedges.numFound + 1) * 83492791u;
+
+    // No two alike side by side, or a long hedge reads as a pattern from afar.
+    // Its height: the whole hedge rising and falling, and each stretch its own
+    {
+        const float wave = sin(foot[0] * 0.0083f + foot[1] * 0.0061f) + sin(foot[0] * 0.0031f - foot[1] * 0.0127f + 1.7f);
+
+        height *= 1.02f + 0.035f * wave + 0.07f * (R_HedgeRand(&seed) - 0.35f);
+    }
+    // of the models that would do, scaled, any (so its lumps are larger or
+    // smaller than the next one's), and a shape none of the last few has
     for (i = 0; i < hedges.numHeights; i++) {
-        const float off = fabs(log(height / hedges.heights[i]));
+        const float ratio = height / hedges.heights[i];
+        const float off   = fabs(log(ratio)) - (ratio > 0.76f && ratio < 1.36f ? 0.5f * R_HedgeRand(&seed) : 0.0f);
 
         if (!i || off < best) {
             best  = off;
             model = i;
         }
     }
+    {
+        const int numShapes = strlen(hedges.shapes);
+        int       tries;
 
-    h    = &hedges.found[hedges.numFound++];
-    seed = (unsigned int)((int)foot[0] * 73856093) ^ (unsigned int)((int)foot[1] * 19349663) ^ (unsigned int)hedges.numFound * 83492791u;
-    seed ^= seed >> 13;
-    seed *= 1274126177u;
-    seed ^= seed >> 16;
+        shape = (int)(R_HedgeRand(&seed) * numShapes) % numShapes;
+        for (tries = 0; tries < numShapes; tries++, shape = (shape + 1) % numShapes) {
+            for (i = Q_max(0, hedges.numFound - 3); i < hedges.numFound && hedges.found[i].shape != shape; i++) {
+            }
+            if (i == hedges.numFound) {
+                break;
+            }
+        }
+    }
+    hedges.numFound++;
+    h->shape = shape;
 
     // the wall goes on under the ground: the foot is where it comes out
     R_HedgeLerp(foot, Com_Clamp(0.0f, 1.0f, (ground - foot[2]) / Q_max(top[2] - foot[2], 1.0f)), top, h->origin);
     h->origin[2] = ground;
-    // (no two quite as tall; low walls are as wide a stretch as the tall: never thinner than what it covers)
-    h->scale  = Com_Clamp(width / hedges.width * 0.9f, 2.0f, height * (0.95f + 0.12f * ((seed >> 8) & 255) / 255.0f) / hedges.heights[model]);
+    // a little farther out or in
+    VectorMA(h->origin, 12.0f * R_HedgeRand(&seed) - 5.0f, out, h->origin);
+    // (low walls are as wide a stretch as the tall: never thinner than what it covers)
+    h->scale  = Com_Clamp(width / hedges.width * 0.9f, 2.0f, height / hedges.heights[model]);
     h->height = hedges.heights[model] * h->scale;
     VectorCopy(out, h->out);
 
@@ -331,14 +365,14 @@ static void R_HedgeAdd(const vec3_t foot, const vec3_t top, const vec3_t out, fl
     lean = Com_Clamp(-0.35f, 0.35f, DotProduct(up, out));
     // along the wall is its forward, out of it its left (AngleVectorsLeft)
     h->angles[PITCH] = 0.0f;
-    h->angles[YAW]   = RAD2DEG(atan2(-out[0], out[1]));
+    h->angles[YAW]   = RAD2DEG(atan2(-out[0], out[1])) + 14.0f * (R_HedgeRand(&seed) - 0.5f);
     h->angles[ROLL]  = -RAD2DEG(asin(lean));
 
     VectorMA(h->origin, 56.0f, out, h->light);
     h->light[2] += Q_min(height * 0.5f, 120.0f);
 
     Com_sprintf(h->model, sizeof(h->model), "static/bush_hedge_%d%c.tik", hedges.heights[model],
-        hedges.shapes[seed % strlen(hedges.shapes)]);
+        hedges.shapes[shape]);
 }
 
 // A wall's triangles, gathered: stretches of hedge stood along it
@@ -388,7 +422,8 @@ static void R_HedgeWall(const vec3_t facing, float share, qboolean bothSides, in
     n     = Q_max(1, (int)(cuts[numCuts - 1].along / hedges.width + 0.5f));
     width = cuts[numCuts - 1].along / n;
     for (i = 0; i < n; i++) {
-        const float at = (i + 0.5f) * width;
+        // (off the even beat, by up to a sixth of a stretch)
+        const float at = (i + 0.5f + (sin(cuts[0].foot[0] + cuts[0].foot[1] * 1.7f + i * 2.399f) * 0.16f)) * width;
         vec3_t      foot, top, face;
         float       f;
 

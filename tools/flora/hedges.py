@@ -2,7 +2,8 @@
 
 A hedge in the maps is a wall with a picture of leaves on it. The renderer stands
 these along it: stretches of hedge a little over WIDTH wide, one tall model each,
-of the few heights in HEIGHTS (scaled to what the wall is) and two shapes of each.
+of the few heights in HEIGHTS (scaled to what the wall is) and several SHAPES of each,
+so that none stands near another of its own.
 The wall's own picture stays behind them, the dark inside of the hedge.
 
 A stretch is lumps: rounded masses of growth standing out from the wall by
@@ -29,10 +30,11 @@ from scipy import ndimage
 import paint
 
 HEIGHTS = (176, 232, 304, 400, 500)
-SHAPES = "ab"
+SHAPES = "abcdef"
 WIDTH = 128.0
 LOD = 1000.0
-SIZE = 1024  # the atlas: two by two clusters
+CELL = 512  # the atlas: four shades of cluster across, TONES of green down
+TONES = 2
 
 RULES = """// OPM (tools/flora/hedges.py): the maps' hedges, walls with a picture of leaves on them,
 // that the GL2 renderer stands leaves along (code/renderergl2/tr_hedges.c, r_hedges).
@@ -64,13 +66,12 @@ class Lumps:
     def __init__(self, rng, height):
         self.h = height
         self.c = []
-        z = 14.0
-        while z < height * 0.97:
-            r = rng.uniform(36, 62)
-            for x in np.arange(-WIDTH * 0.5, WIDTH * 0.5 + 1, 64.0):
-                self.c.append((x + rng.uniform(-22, 22), z + rng.uniform(-16, 16), r * rng.uniform(0.8, 1.25),
-                               rng.uniform(0.55, 1.25)))
-            z += r * 1.1
+        # scattered, of every size, no rows: each as far from the others as it can be of a
+        # few tries; each lump one tone of green, as if another shrub grew there
+        for _ in range(int(round(height * WIDTH / 2900.0)) + 2):
+            tries = [(rng.uniform(-WIDTH * 0.68, WIDTH * 0.68), rng.uniform(0.0, height)) for _ in range(5)]
+            x, z = max(tries, key=lambda t: min([math.hypot(t[0] - c[0], t[1] - c[1]) - c[2] * 0.5 for c in self.c] or [0]))
+            self.c.append((x, z, rng.uniform(26, 78), rng.uniform(0.45, 1.3), int(rng.random() < 0.38)))
 
     def reach(self, z):
         """The most it may stand out: at the foot some, at a man's height little, above more,
@@ -79,30 +80,30 @@ class Lumps:
         return float(np.interp(z, [p[0] for p in pts], [p[1] for p in pts]))
 
     def at(self, x, z):
-        best, n = 0.12, np.array([0.0, 1.0, 0.15])
-        for cx, cz, r, k in self.c:
+        best, n, tone = 0.12, np.array([0.0, 1.0, 0.15]), 0
+        for cx, cz, r, k, own in self.c:
             dx, dz = (x - cx) / r, (z - cz) / r
             d2 = dx * dx + dz * dz
             if d2 < 1.0:
                 y = math.sqrt(1.0 - d2) * k
                 if y > best:
-                    best, n = y, np.array([dx, max(math.sqrt(1.0 - d2), 0.2), dz])
+                    best, n, tone = y, np.array([dx, max(math.sqrt(1.0 - d2), 0.2), dz]), own
         # (how far up the lumps, too: 0 in a hollow between them, 1 on the crest of one)
-        return best * self.reach(z), n / np.linalg.norm(n), min(best, 1.0) + float(np.interp(z, (60, 150), (0.22, 0.0)))
+        return best * self.reach(z), n / np.linalg.norm(n), min(best, 1.0) + float(np.interp(z, (60, 150), (0.22, 0.0))), tone
 
 
 def card(mesh, base, d, side, length, width, cell, nrm, droop, bend=1):
     """One cluster: from base along d, across side, its tip drooping. cell: of the atlas."""
-    u0, v0 = (cell & 1) * 0.5, (cell >> 1) * 0.5
+    u0, v0, du, dv = (cell & 3) * 0.25, (cell >> 2) / TONES, 0.25, 1.0 / TONES
     verts, tris = [], []
-    m = 0.006
+    m = 0.012
     for i in range(bend + 1):
         t = i / bend
         p = base + d * (length * t) - np.array([0, 0, 1.0]) * (droop * length * t * t)
         for s in (-1.0, 1.0):
             n = nrm + side * (0.35 * s)
             verts.append((p + side * (width * 0.5 * s), n / np.linalg.norm(n),
-                          (u0 + m + (0.5 - 2 * m) * (0.5 + 0.5 * s), v0 + m + (0.5 - 2 * m) * (1.0 - t))))
+                          (u0 + du * (m + (1 - 2 * m) * (0.5 + 0.5 * s)), v0 + dv * (m + (1 - 2 * m) * (1.0 - t)))))
     for i in range(bend):
         a = i * 2
         tris += [(a, a + 2, a + 1), (a + 1, a + 2, a + 3)]
@@ -122,41 +123,42 @@ def shade(rng, crest):
 def _layer(mesh, rng, lumps, height, step, size, kind, bend):
     """A layer over the whole stretch, a card about every step units, jittered."""
     rows = max(2, int(round(height / step)))
-    cols = max(2, int(round(WIDTH / step)))
+    # (on past its own width to either side, in among the next one's: no seam between them)
+    span = WIDTH * 1.3
+    cols = max(2, int(round(span / step)))
     for r in range(rows):
         for c in range(cols):
-            x = (c + rng.uniform(0.1, 0.9) + (0.5 if r & 1 else 0.0)) / cols * WIDTH - WIDTH * 0.5
-            x = (x + WIDTH * 0.5) % WIDTH - WIDTH * 0.5
+            x = (c + rng.uniform(0.1, 0.9) + (0.5 if r & 1 else 0.0)) / cols * span - span * 0.5
+            x = (x + span * 0.5) % span - span * 0.5
             z = (r + rng.uniform(0.05, 0.95)) / rows * height * 0.97
-            y, n, crest = lumps.at(x, z)
-            s = size * rng.uniform(0.85, 1.2)
+            y, n, crest, tone = lumps.at(x, z)
+            s = size * rng.uniform(0.75, 1.35)
             if kind == "inner":
                 # flat on the wall, any way up, dark
                 a = rng.uniform(-1.0, 1.0)
                 d = np.array([math.sin(a), 0.12, math.cos(a)])
                 side = _norm(np.cross(d, np.array([0.0, 1.0, 0.0])))
                 base = np.array([x, min(4.0 + 0.3 * y, 9.0), z]) - d * s * 0.5
-                card(mesh, base, _norm(d), side, s, s, 3, _norm(n * 0.5 + np.array([0, 0.8, 0.2])), 0.0, bend)
+                card(mesh, base, _norm(d), side, s, s, 3 + 4 * tone, _norm(n * 0.5 + np.array([0, 0.8, 0.2])), 0.0, bend)
                 continue
             # stem in, tip up and out over the lump: turned a little to every side
-            a = rng.normal(0.0, 0.6)
+            a = rng.normal(0.0, 0.8)
             lean = rng.uniform(0.15, 0.55)
             d = _norm(np.array([math.sin(a), 0.0, math.cos(a)]) + n * lean)
             face = _norm(n + rng.normal(0.0, 0.30, 3))
             side = _norm(np.cross(d, face))
             base = np.array([x, max(y - 0.30 * s * lean - 3.0, 2.0), z]) - d * s * 0.42
             lit = _norm(n * 0.8 + np.array([0.0, 0.25, 0.35]))
-            card(mesh, base, d, side, s, s * rng.uniform(0.85, 1.05), shade(rng, crest), lit, rng.uniform(0.05, 0.3), bend)
+            card(mesh, base, d, side, s, s * rng.uniform(0.85, 1.05), shade(rng, crest) + 4 * tone, lit, rng.uniform(0.05, 0.3), bend)
 
 
-def _top(mesh, rng, height, step, size, bend):
+def _top(mesh, rng, rise, height, step, size, bend):
     """The crown: clusters over the edge to both sides of the wall, and shoots up out of it."""
     n = max(3, int(round(WIDTH / step)))
-    rise = [rng.uniform(-0.10, 0.09) * min(height, 340.0) for _ in range(4)]
     for k in range(n * 3):
         x = (k / 3.0 + rng.uniform(0, 0.33)) / n * WIDTH - WIDTH * 0.5
-        t = (x / WIDTH + 0.5) * 3.0
-        up = float(np.interp(t, range(4), rise))
+        t = (x / WIDTH + 0.5) * (len(rise) - 1)
+        up = float(np.interp(t, range(len(rise)), rise))
         shoot = k % 3 == 2
         out = rng.uniform(-14.0, 20.0)
         s = size * (rng.uniform(0.7, 1.0) if shoot else rng.uniform(0.95, 1.25))
@@ -165,7 +167,7 @@ def _top(mesh, rng, height, step, size, bend):
         d = _norm(np.array([rng.normal(0, 0.3), 0.02 * out, 1.0]))
         side = _norm(side - d * side.dot(d))
         base = np.array([x, out, height + up - s * (0.35 if shoot else 0.62)])
-        card(mesh, base, d, side, s, s * (0.75 if shoot else 1.0), int(rng.integers(1, 3)),
+        card(mesh, base, d, side, s, s * (0.75 if shoot else 1.0), int(rng.integers(1, 3)) + 4 * int(rng.random() < 0.38),
              _norm(np.array([0.0, 0.25 + 0.02 * out, 0.9])), 0.12, bend)
 
 
@@ -173,11 +175,13 @@ def build(height, shape, new_mesh):
     rng = np.random.default_rng(1000 + height * 7 + SHAPES.index(shape))
     lumps = Lumps(rng, height)
     near, far = new_mesh("leaves"), new_mesh("leaves_far")
+    # (one top for near and far, or it would change as they do)
+    rise = [rng.uniform(-0.12, 0.10) * min(height, 340.0) for _ in range(5)]
     _layer(near, rng, lumps, height, 36.0, 64.0, "inner", 1)
     _layer(near, rng, lumps, height, 21.0, 46.0, "outer", 2)
-    _top(near, rng, height, 30.0, 50.0, 2)
+    _top(near, rng, rise, height, 30.0, 50.0, 2)
     _layer(far, rng, lumps, height, 40.0, 82.0, "outer", 1)
-    _top(far, rng, height, 52.0, 70.0, 1)
+    _top(far, rng, rise, height, 52.0, 70.0, 1)
     return [near, far]
 
 
@@ -247,20 +251,21 @@ def _cluster(sprays, rng, count, dark, size):
 def textures(tex, far_leaves):
     rng = np.random.default_rng(5)
     sprays = _sprays(tex)
-    # the picture's own green: darker, and less yellow, than the open bushes'
-    tone = np.array([0.84, 0.86, 0.74], np.float32)
-    h = SIZE // 2
-    out, nout = np.zeros((SIZE, SIZE, 4), np.float32), np.zeros((SIZE, SIZE, 3), np.float32)
-    for cell, (count, dark) in enumerate(((9, 0.80), (8, 1.05), (7, 1.32), (16, 0.50))):
-        rgb, a, n = _cluster(sprays, rng, count, dark, h)
-        y, x = (cell >> 1) * h, (cell & 1) * h
-        rgb = paint.bleed(rgb * tone, a, 8)
-        out[y:y + h, x:x + h] = np.dstack([rgb, a])
-        nout[y:y + h, x:x + h] = n
+    # the picture's own green: darker, and less yellow, than the open bushes'; and another
+    # shrub's among it, yellower and a little lighter
+    tones = np.array([[0.80, 0.84, 0.76], [1.02, 0.94, 0.66]], np.float32)
+    h = CELL
+    out, nout = np.zeros((TONES * h, 4 * h, 4), np.float32), np.zeros((TONES * h, 4 * h, 3), np.float32)
+    for row, tone in enumerate(tones):
+        for col, (count, dark) in enumerate(((9, 0.80), (8, 1.05), (7, 1.32), (16, 0.50))):
+            rgb, a, n = _cluster(sprays, rng, count, dark, h)
+            rgb = paint.bleed(rgb * tone, a, 8)
+            out[row * h:(row + 1) * h, col * h:(col + 1) * h] = np.dstack([rgb, a])
+            nout[row * h:(row + 1) * h, col * h:(col + 1) * h] = n
     save = lambda arr, mode, name, size=None: _save(arr, mode, os.path.join(tex, name), size)  # noqa: E731
     save(out, "RGBA", "hedge_leaves.tga")
     save((nout + 1.0) * 127.5, "RGB", "hedge_leaves_n.tga")
-    save(far_leaves(out), "RGBA", "hedge_leaves_far.tga", (512, 512))
+    save(far_leaves(out), "RGBA", "hedge_leaves_far.tga", (1024, 512))
     Image.new("RGB", (64, 64), (128, 128, 255)).save(os.path.join(tex, "hedge_leaves_far_n.tga"))
 
 
