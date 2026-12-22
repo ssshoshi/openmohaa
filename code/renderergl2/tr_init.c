@@ -1955,6 +1955,7 @@ void R_Register( void )
 	// Added in OPM: grass tufts on grass ground (tr_groundcover.c)
 	R_GroundCoverRegisterCvars();
 	R_HedgesRegisterCvars(); // Added in OPM
+	R_WiresRegisterCvars(); // Added in OPM
 	R_WaterRegisterCvars();
 	R_LensRegisterCvars();
 	R_BloomRegisterCvars();

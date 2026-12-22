@@ -1493,6 +1493,7 @@ typedef enum {
     SF_SPRITE,
     SF_TERRAIN_PATCH,
     SF_GROUNDCOVER,
+    SF_WIRES,
 	SF_NUM_SURFACE_TYPES,
 	SF_MAX = 0x7fffffff			// ensures that sizeof( surfaceType_t ) == sizeof( int )
 } surfaceType_t;
@@ -4309,6 +4310,14 @@ void R_GroundCoverLoadWorld(const byte *fileBase, dheader_t *header);
 void R_HedgesRegisterCvars(void);
 int  R_HedgesFind(const byte *fileBase, dheader_t *header, int room);
 void R_HedgesTake(cStaticModelUnpacked_t *out);
+
+// tr_wires.c: the maps' overhead wires, as wires (Added in OPM)
+void R_WiresRegisterCvars(void);
+void R_WiresLoadSurface(const char *shaderName, const dsurface_t *ds, const drawVert_t *verts, const int *indexes, msurface_t *surf);
+void RB_SurfaceWires(void *surface);
+shader_t *R_WiresShader(void); // tr_shader.c
+// tr_groundcover.c: the wind the grass has at a place: where to, how hard, and the gust there (0 to 1 and over)
+void R_WindAt(const vec3_t at, float time, vec2_t dir, float *strength, float *gust);
 void R_GroundCoverFree(void);
 void R_AddGroundCoverSurfaces(void);
 void R_GroundCoverInfo_f(void);

@@ -4682,6 +4682,37 @@ shader_t *R_FindShaderEx( const char *name, int lightmapIndex, qboolean mipRawIm
 }
 
 
+/*
+====================
+R_WiresShader
+
+Added in OPM: the overhead wires' (tr_wires.c): the colour and the alpha at
+their vertexes, blended
+====================
+*/
+shader_t *R_WiresShader( void ) {
+	static const char	*name = "*wires";
+	shader_t			*sh;
+
+	for ( sh = hashTable[generateHashValue( name, FILE_HASH_SIZE )]; sh; sh = sh->next ) {
+		if ( !Q_stricmp( sh->name, name ) ) {
+			return sh;
+		}
+	}
+
+	InitShader( name, LIGHTMAP_NONE );
+	shader.cullType = CT_TWO_SIDED;
+	shader.surfaceFlags |= SURF_NODLIGHT;
+	// its colour is all there is to it: lit live, its white picture glowed
+	shader.rtEmissive = qtrue;
+	stages[0].bundle[0].image[0] = tr.whiteImage;
+	stages[0].active = qtrue;
+	stages[0].rgbGen = CGEN_EXACT_VERTEX;
+	stages[0].alphaGen = AGEN_VERTEX;
+	stages[0].stateBits = GLS_SRCBLEND_SRC_ALPHA | GLS_DSTBLEND_ONE_MINUS_SRC_ALPHA;
+	return FinishShader();
+}
+
 qhandle_t RE_RegisterShaderFromImage(const char *name, int lightmapIndex, image_t *image, qboolean mipRawImage) {
 	int			hash;
 	shader_t	*sh;

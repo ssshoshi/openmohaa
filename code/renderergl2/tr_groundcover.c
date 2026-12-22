@@ -2480,6 +2480,28 @@ static void GC_Wind(const float *root, float phase, float time, float yaw, float
 
 /*
 ================
+R_WindAt
+
+Added in OPM: the wind at a place, for what is not grass (tr_wires.c): the gusts
+are the ones that cross the grass there (GC_Wind).
+================
+*/
+void R_WindAt(const vec3_t at, float time, vec2_t dir, float *strength, float *gust)
+{
+    const float gusty = R_AtmosGusts();
+    const float burst = GC_Smoothstep(0.2f, 0.75f, 0.5f + 0.5f * sin(time * 0.21f + 2.0f * sin(time * 0.083f)));
+    float       n[2], yaw;
+
+    R_AtmosWind(dir, strength);
+    GC_Noise2((at[0] * dir[0] + at[1] * dir[1] - time * 220.0f) / 520.0f, (at[1] * dir[0] - at[0] * dir[1]) / 900.0f + time * 0.013f, n);
+    *gust  = gusty * GC_Smoothstep(0.4f, 0.8f, n[0]) * (0.35f + 0.65f * burst);
+    yaw    = atan2(dir[1], dir[0]) + gusty * ((n[1] - 0.5f) * 1.5f + sin(time * 0.047f) * 0.21f + sin(time * 0.113f + 1.3f) * 0.14f);
+    dir[0] = cos(yaw);
+    dir[1] = sin(yaw);
+}
+
+/*
+================
 GC_Pushers
 
 Added in OPM: who stands in the grass, which gives way round his feet

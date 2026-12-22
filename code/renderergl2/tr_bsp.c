@@ -1919,6 +1919,8 @@ static	void R_LoadSurfaces( lump_t *surfs, lump_t *verts, lump_t *indexLump ) {
 		default:
 			ri.Error( ERR_DROP, "Bad surfaceType" );
 		}
+		// Added in OPM: a strip of hanging wires becomes the wires (tr_wires.c)
+		R_WiresLoadSurface( s_worldData.shaders[ LittleLong( in->shaderNum ) ].shader, in, dv, indexes, out );
 	}
 
 	if (hdrVertColors)

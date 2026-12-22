@@ -1683,5 +1683,6 @@ void (*rb_surfaceTable[SF_NUM_SURFACE_TYPES])( void *) = {
 	(void(*)(void*))RB_DrawSprite,			// SF_SPRITE
     (void(*)(void*))RB_DrawTerrainTris,		// SF_TERRAIN_PATCH
     (void(*)(void*))RB_SurfaceGroundCover,	// SF_GROUNDCOVER
+    (void(*)(void*))RB_SurfaceWires,		// SF_WIRES
     //=========================
 };
