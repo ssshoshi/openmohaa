@@ -251,13 +251,13 @@ def _cluster(sprays, rng, count, dark, size):
 def textures(tex, far_leaves):
     rng = np.random.default_rng(5)
     sprays = _sprays(tex)
-    # the picture's own green: darker, and less yellow, than the open bushes'; and another
-    # shrub's among it, yellower and a little lighter
-    tones = np.array([[0.80, 0.84, 0.76], [1.02, 0.94, 0.66]], np.float32)
+    # the wall's own picture's green, as dark as it (measured on screen, r_hedges 0 beside 1):
+    # much darker than the open bushes'; and another shrub's among it, a little yellower
+    tones = np.array([[0.48, 0.56, 0.46], [0.54, 0.59, 0.46]], np.float32)
     h = CELL
     out, nout = np.zeros((TONES * h, 4 * h, 4), np.float32), np.zeros((TONES * h, 4 * h, 3), np.float32)
     for row, tone in enumerate(tones):
-        for col, (count, dark) in enumerate(((9, 0.80), (8, 1.05), (7, 1.32), (16, 0.50))):
+        for col, (count, dark) in enumerate(((9, 0.58), (8, 0.94), (7, 1.44), (16, 0.28))):
             rgb, a, n = _cluster(sprays, rng, count, dark, h)
             rgb = paint.bleed(rgb * tone, a, 8)
             out[row * h:(row + 1) * h, col * h:(col + 1) * h] = np.dstack([rgb, a])
