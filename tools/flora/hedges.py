@@ -27,6 +27,7 @@ import numpy as np
 from PIL import Image
 from scipy import ndimage
 
+import packs
 import paint
 
 HEIGHTS = (176, 232, 304, 400, 500)
@@ -192,6 +193,7 @@ def _sprays(tex):
     f = os.path.join(tex, "bushpack_leaves.tga")
     if os.path.exists(f):
         im = np.asarray(Image.open(f).convert("RGBA"), np.float32)
+        im[..., :3] *= 1.25 / packs.BUSH_TONE  # (the tones below are the hedges' own, whatever the bushes')
         nm = np.asarray(Image.open(f[:-4] + "_n.tga").convert("RGB").resize(im.shape[1::-1]), np.float32) / 127.5 - 1.0
         h = im.shape[0] // 2
         # (the top two grow in from the sides, the bottom two up from the foot)
