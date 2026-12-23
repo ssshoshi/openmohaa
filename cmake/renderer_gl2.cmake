@@ -23,6 +23,7 @@ set(RENDERER_GL2_SOURCES
     ${SOURCE_DIR}/renderergl2/tr_gputimer.c
     ${SOURCE_DIR}/renderergl2/tr_groundcover.c
     ${SOURCE_DIR}/renderergl2/tr_hedges.c
+    ${SOURCE_DIR}/renderergl2/tr_wires.c
     ${SOURCE_DIR}/renderergl2/tr_water.c
     ${SOURCE_DIR}/renderergl2/tr_froxel.c
     ${SOURCE_DIR}/renderergl2/tr_pyro.c
