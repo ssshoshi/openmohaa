@@ -275,7 +275,8 @@ static void TM_MakeCurve(int index, float *low, float *high)
 
 /*
 Something built is at this height over one of the ground's fine cells: ground
-that was under it stays under it, and ground that hid it goes on hiding it.
+that was under it stays under it, and does not sink away from it either, and
+ground that hid it goes on hiding it.
 */
 static void TM_Hold(const vec3_t at, float *lows, float *highs, const int *grid, const int *next)
 {
@@ -305,9 +306,7 @@ static void TM_Hold(const vec3_t at, float *lows, float *highs, const int *grid,
                 if (gap > -0.5f) {
                     highs[v] = Q_min(highs[v], Q_max(0.0f, gap - 0.5f));
                 }
-                if (gap < 0.5f) {
-                    lows[v] = Q_max(lows[v], Q_min(0.0f, gap + 0.5f));
-                }
+                lows[v] = Q_max(lows[v], Q_min(0.0f, gap + 0.5f));
             }
         }
     }
@@ -634,6 +633,25 @@ static int TM_BlendRadius(void)
     return r_terrainBlend->value > 0 ? (int)Com_Clamp(1, TM_FINE / 2, floor(r_terrainBlend->value / TM_STEP + 0.5f)) : 0;
 }
 
+// Paving, planks, bare rock: the loose ground next to it lies over its edge, and
+// it does not run out over the ground. (A texture the map says nothing about is
+// rock to the compiler, and so are some of grass and rubble: those go by name.)
+static qboolean TM_IsHard(const shader_t *shader)
+{
+    static const char *const loose[] = {"grass", "grss", "rubble", "earth", "snow", "sand"};
+    size_t                   i;
+
+    if (shader->groundFlags & (SURF_GRASS | SURF_DIRT | SURF_SAND | SURF_MUD | SURF_GRAVEL | SURF_SNOW)) {
+        return qfalse;
+    }
+    for (i = 0; i < ARRAY_LEN(loose); i++) {
+        if (Q_stristr(shader->name, loose[i])) {
+            return qfalse;
+        }
+    }
+    return qtrue;
+}
+
 typedef struct {
     int   island;
     int   patch;  // of the island, whose texture is laid
@@ -711,6 +729,40 @@ static int TM_CellLayers(int index, int ci, int cj, int radius, tmLayer_t *layer
             for (k = 0; k < 25; k++) {
                 layer->weight[k] += w[k];
             }
+        }
+    }
+
+    // where hard and loose meet the band is all on the hard one's side: its share
+    // comes to nothing at its own edge, not past it
+    for (k = 0; k < 25; k++) {
+        float all = 0, hard = 0, left;
+
+        for (i = 0; i < num; i++) {
+            all += layers[i].weight[k];
+            if (TM_IsHard(tm.islands[layers[i].island].shader)) {
+                hard += layers[i].weight[k];
+            }
+        }
+        if (hard <= 0 || hard >= all) {
+            continue;
+        }
+        left = Q_max(0.0f, 2.0f * hard / all - 1.0f);
+        for (i = 0; i < num; i++) {
+            if (TM_IsHard(tm.islands[layers[i].island].shader)) {
+                layers[i].weight[k] *= left / hard;
+            } else {
+                layers[i].weight[k] *= (1.0f - left) / (all - hard);
+            }
+        }
+    }
+    // (one with no share of this cell after that is not in it)
+    for (i = 0; i < num;) {
+        for (k = 0; k < 25 && layers[i].weight[k] <= 0; k++) {
+        }
+        if (k == 25) {
+            layers[i] = layers[--num];
+        } else {
+            i++;
         }
     }
 
