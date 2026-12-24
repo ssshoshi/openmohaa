@@ -2314,8 +2314,11 @@ void R_WaterReflectView(drawSurf_t *drawSurfs, int numDrawSurfs)
     parms.isMirror = qtrue;
     VectorCopy(mirror.normal, parms.portalPlane.normal);
     // (a puddle's cut just over it, for the ground about it: higher, it cut
-    // off a man's boots, his reflection a gap below his feet)
-    parms.portalPlane.dist = mirror.dist + (puddles ? 2.0f : -1.0f);
+    // off a man's boots, his reflection a gap below his feet; the water's
+    // 4 under it, for the walls going down into it: cut 1 under, a wall's
+    // foot mirrored ended within a texel of the half-size image, which
+    // blended in the fog beyond it, a bright line along every waterline)
+    parms.portalPlane.dist = mirror.dist + (puddles ? 2.0f : -4.0f);
     parms.zFar             = 0.0f;
     parms.flags            = (parms.flags | VPF_NOVIEWMODEL | VPF_WATERREFLECT) & ~VPF_USESUNLIGHT;
 

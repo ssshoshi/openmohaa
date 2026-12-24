@@ -260,6 +260,8 @@ void main()
 	// What lies under it: how deep, and how much water the eye looks through
 	float fragLin   = LinearDepth(gl_FragCoord.z);
 	float behindLin = hasDepth ? LinearDepth(texture2D(u_ScreenDepthMap, screen).r) : fragLin + 4096.0;
+	// what really lies there, for which way the bottom faces (below)
+	float rawLin    = behindLin;
 	// In front of the water, which it cannot be where the water is drawn: a
 	// model's edge, which the prepass covered a pixel further than the view
 	// did. Read as no water at all, it was surf, a bright dotted line round
@@ -275,6 +277,18 @@ void main()
 	}
 	vec3  bottom    = u_ViewOrigin + toFrag * (behindLin / fragLin);
 	float depth     = below ? 4096.0 : max(var_Position.z - bottom.z, 0.0);
+	// whether what it lies on is a shore (the sand coming up) or a wall
+	// going down (a pier, a hull): by which way the bottom seen faces. The
+	// water against a wall is as shallow there as on a beach, and had the
+	// surf and the shore's clear edge, a ragged bright band along each pier
+	// (with the void under the water showing through)
+	// from what the depth really holds, not the stand-in above: at the
+	// corners of a wall's foot two pixels of each 2x2 block lie on the wall
+	// in front, whose stand-in depth turned the bottom any way, and the
+	// corner had a beach's surf, a dotted grey line along the waterline
+	vec3  rawBottom = u_ViewOrigin + toFrag * (rawLin / fragLin);
+	vec3  bottomN   = cross(dFdx(rawBottom), dFdy(rawBottom));
+	float shore     = smoothstep(0.45, 0.75, abs(bottomN.z) / max(length(bottomN), 0.0001));
 
 	// Blood, in clouds that drift and roll with the swell
 	float blood = 0.0;
@@ -366,7 +380,14 @@ void main()
 	{
 		// the view from under the surface: the spot of it over this one,
 		// moved as the waves turn the surface
-		vec4 clip = u_WaterReflectMvp * vec4(var_Position + vec3(-slope * 80.0, 0.0), 1.0);
+		// (no further than the water is deep: by a wall the turned spot went
+		// past the foot of the wall mirrored, into the fog the view was
+		// cleared to where nothing was, a ragged bright band along the
+		// waterline that came and went with the waves)
+		vec2 turn  = -slope * 80.0;
+		float room = hasDepth ? depth * 0.25 : 4096.0;
+		turn      *= min(1.0, room / max(length(turn), 0.001));
+		vec4 clip = u_WaterReflectMvp * vec4(var_Position + vec3(turn, 0.0), 1.0);
 		vec2 at   = clamp(clip.xy / max(clip.w, 0.001) * 0.5 + 0.5, 0.001, 0.999);
 		mirror    = texture2D(u_WaterReflectMap, at * u_WaterReflect.zw).rgb;
 		// a roof mirrored is dark, the sky bright: the shadow maps alone left
@@ -421,6 +442,8 @@ void main()
 		float crest     = pow(max(sin(phase), 0.0), 3.0);
 		float surf      = 1.0 - smoothstep(surfDepth * 0.2, surfDepth, depth);
 		float wash      = 1.0 - smoothstep(0.0, surfDepth * 0.22 * (1.0 + 0.6 * sin(phase)), depth);
+		surf *= shore;
+		wash *= shore;
 
 		// Where the map says where the shore is, only near it: else every
 		// post standing in the water out at sea would have surf round it
@@ -456,7 +479,7 @@ void main()
 	if (hasDepth && !below)
 	{
 		float edge = 2.5 * Clouds(vec2(dot(p, vec2(dir.y, -dir.x)) / 240.0, t * 0.03));
-		alpha *= smoothstep(edge, edge + 3.0, depth);
+		alpha *= mix(1.0, smoothstep(edge, edge + 3.0, depth), shore);
 	}
 
 	float fogFactor = clamp((dist - u_GlobalFogParams.x) * u_GlobalFogParams.y, 0.0, 1.0);

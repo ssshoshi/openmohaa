@@ -8118,10 +8118,33 @@ qboolean R_RtIsFoliage(const shader_t *shader)
 // stage < 0: a view the lights take no part in (2D, shadows, models in menus)
 // Whether the sun's widest shadow cascade is there for the particles: drawn
 // with the sun's shadows this frame (RE_RenderScene)
+// Added in OPM: the water's mirror view has no screen shadow of its own (it
+// is drawn before the main view's, and read the last frame's at its own
+// pixels: the sun on a sub pen's roof in patches), so what it draws takes the
+// sun's shadow from the widest cascade instead (RtSunVis, u_RtSunColor.w 2)
+static qboolean R_RtSunMirror(void)
+{
+	return (backEnd.viewParms.flags & VPF_WATERREFLECT) && tr.rtSunColor[3] > 0.5f && tr.sunShadowDepthImage[3]
+		&& r_sunlightMode->integer && !(backEnd.refdef.rdflags & RDF_NOWORLDMODEL);
+}
+
 static qboolean R_RtSunCascade(void)
 {
-	return r_rtParticleCascade->integer && tr.rtSunColor[3] > 0.5f && tr.sunShadowDepthImage[3] && r_sunlightMode->integer && r_depthPrepass->value
-		&& !(backEnd.refdef.rdflags & RDF_NOWORLDMODEL);
+	return R_RtSunMirror()
+		|| (r_rtParticleCascade->integer && tr.rtSunColor[3] > 0.5f && tr.sunShadowDepthImage[3] && r_sunlightMode->integer && r_depthPrepass->value
+			&& !(backEnd.refdef.rdflags & RDF_NOWORLDMODEL));
+}
+
+// the sun's colour, w how its shadow is read (RtSunVis)
+static void R_RtSetSunColor(shaderProgram_t *sp)
+{
+	vec4_t color;
+
+	VectorCopy4(tr.rtSunColor, color);
+	if (R_RtSunMirror()) {
+		color[3] = 2.0f;
+	}
+	GLSL_SetUniformVec4(sp, UNIFORM_RTSUNCOLOR, color);
 }
 
 void R_RtSetUniforms(shaderProgram_t *sp, int stage, image_t *lightmap, qboolean lightmapped)
@@ -8275,7 +8298,7 @@ void R_RtSetUniforms(shaderProgram_t *sp, int stage, image_t *lightmap, qboolean
 		GLSL_SetUniformRtList(sp, UNIFORM_RTLIST, list, count);
 	}
 	GLSL_SetUniformVec4(sp, UNIFORM_RTSUNDIR, tr.rtSunDir);
-	GLSL_SetUniformVec4(sp, UNIFORM_RTSUNCOLOR, tr.rtSunColor);
+	R_RtSetSunColor(sp);
 	// the particles' sun shadow (RtLightParticle): the widest cascade, if the
 	// sun has them this frame
 	{
@@ -8317,7 +8340,7 @@ void R_RtSetVolumeUniforms(shaderProgram_t *sp)
 		GLSL_SetUniformRtList(sp, UNIFORM_RTLIST, list, count);
 	}
 	GLSL_SetUniformVec4(sp, UNIFORM_RTSUNDIR, tr.rtSunDir);
-	GLSL_SetUniformVec4(sp, UNIFORM_RTSUNCOLOR, tr.rtSunColor);
+	R_RtSetSunColor(sp);
 	GLSL_SetUniformVec4(sp, UNIFORM_RTAMBIENT, tr.rtAmbient);
 	// the sky's light, for the fog and the smoke (RtSky)
 	GLSL_SetUniformVec4(sp, UNIFORM_RTSKYCOLOR, tr.rtSkyColor);
