@@ -1196,7 +1196,7 @@ void R_TerrainPrepareFrame()
     float fCheck;
     float fDistBound;
 
-    if (ter_lock->integer) {
+    if (ter_lock->integer || R_TerrainMeshActive()) {
         return;
     }
 
@@ -1285,6 +1285,12 @@ R_MarkTerrainPatch
 */
 void R_MarkTerrainPatch(cTerraPatchUnpacked_t *pPatch)
 {
+    // Added in OPM: the smooth terrain (tr_terrain_mesh.c)
+    if (R_TerrainMeshActive()) {
+        R_TerrainMeshMark(pPatch);
+        return;
+    }
+
     if (pPatch->visCountCheck == g_terVisCount) {
         return;
     }
@@ -1325,6 +1331,12 @@ void R_AddTerrainSurfaces()
     cTerraPatchUnpacked_t *patch;
 
     if (tr.world->numTerraPatches < 0) {
+        return;
+    }
+
+    // Added in OPM: the smooth terrain (tr_terrain_mesh.c)
+    if (R_TerrainMeshActive()) {
+        R_TerrainMeshAddSurfaces();
         return;
     }
 
@@ -1502,6 +1514,7 @@ void R_TerrainRestart_f(void)
     R_TerrainFree();
 
     R_PreTessellateTerrain();
+    R_TerrainMeshBuild();
 }
 
 /*
@@ -1647,6 +1660,7 @@ void R_InitTerrain()
 
     ri.Cmd_AddCommand("ter_restart", R_TerrainRestart_f);
     R_PreTessellateTerrain();
+    R_TerrainMeshBuild();
 
     for (i = 0; i < TERRAIN_TABLE_SIZE; i++) {
         float dot                 = (1.0 / (0.82 - cos((float)i / 57.29) * 0.18) - 1.0) * (16.0 / 9.0);
@@ -1664,6 +1678,8 @@ R_ShutdownTerrain
 void R_ShutdownTerrain()
 {
     ri.Cmd_RemoveCommand("ter_restart");
+
+    R_TerrainMeshFree();
 
     R_TerrainFree();
 }

@@ -3818,6 +3818,42 @@ static shader_t *GeneratePermanentShader( void ) {
 
 /*
 =================
+R_TerrainBlendShader
+
+Added in OPM: a ground shader as it is laid over other ground where the two
+meet: blended by its vertexes' alpha, which the ground's lightall makes a ragged
+edge of. Drawn after the opaque ground it is laid on, and as opaque as that to
+all that comes after. (tr_terrain_mesh.c)
+=================
+*/
+shader_t *R_TerrainBlendShader( shader_t *base ) {
+	shader_t *blend;
+
+	if ( base->terrainBlendShader ) {
+		return base->terrainBlendShader;
+	}
+
+	shader = *base;
+	Com_Memset( stages, 0, sizeof( stages ) );
+	stages[0] = *base->stages[0];
+	shader.stages[0] = &stages[0];
+	shader.next = NULL;
+	shader.remappedShader = NULL;
+	shader.terrainBlend = qtrue;
+	shader.vertexAttribs |= ATTR_COLOR;
+	stages[0].stateBits &= ~( GLS_SRCBLEND_BITS | GLS_DSTBLEND_BITS | GLS_DEPTHMASK_TRUE | GLS_ATEST_BITS | GLS_DEPTHFUNC_BITS );
+	stages[0].stateBits |= GLS_SRCBLEND_SRC_ALPHA | GLS_DSTBLEND_ONE_MINUS_SRC_ALPHA;
+	stages[0].alphaGen = AGEN_VERTEX;
+
+	blend = GeneratePermanentShader();
+	if ( blend != tr.defaultShader ) {
+		base->terrainBlendShader = blend;
+	}
+	return blend;
+}
+
+/*
+=================
 VertexLightingCollapse
 
 If vertex lighting is enabled, only render a single

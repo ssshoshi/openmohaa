@@ -671,6 +671,7 @@ void RB_SurfProfSurface(surfaceType_t type)
 		kind = SURFPROF_WORLD;
 		break;
 	case SF_TERRAIN_PATCH:
+	case SF_TERRAIN_MESH:
 		kind = SURFPROF_TERRAIN;
 		break;
 	case SF_TIKI_STATIC:

@@ -47,6 +47,11 @@ void R_DrawElements( int numIndexes, int firstIndex )
 		// Added in OPM: ground cover cells, from where they are kept
 		RB_GroundCoverDrawElements();
 	}
+	else if (tess.terrainMesh)
+	{
+		// Added in OPM: patches of the smooth terrain, likewise
+		RB_TerrainMeshDrawElements();
+	}
 	else if (tess.useCacheVao)
 	{
 		VaoCache_DrawElements(numIndexes, firstIndex);
@@ -328,6 +333,7 @@ void RB_BeginSurface( shader_t *shader, int fogNum, int cubemapIndex ) {
 	tess.groundCover = qfalse;
 	tess.flora = qfalse;
 	tess.terrain = qfalse;
+	tess.terrainMesh = qfalse;
 	tess.polys = qfalse;
 	tess.skelGpu.active = qfalse;
 	tess.xstages = state->stages;
@@ -2608,6 +2614,11 @@ void RB_StageIteratorGeneric( void )
 		// Added in OPM: a ground cover cell, drawn from where it is kept
 		RB_GroundCoverBindVao();
 	}
+	else if (tess.terrainMesh)
+	{
+		// Added in OPM: patches of the smooth terrain, likewise
+		RB_TerrainMeshBindVao();
+	}
 	else if (tess.skelGpu.active)
 	{
 		// Added in OPM: a skeletal surface the vertex program poses
@@ -2856,7 +2867,7 @@ void RB_EndSurface( void ) {
 	if ( r_showtris->integer && !tess.groundCover && !tess.skelGpu.active && !backEnd.motionObjects ) {
 		DrawTris (input);
 	}
-	if ( r_shownormals->integer && !tess.groundCover && !tess.skelGpu.active && !backEnd.motionObjects ) {
+	if ( r_shownormals->integer && !tess.groundCover && !tess.terrainMesh && !tess.skelGpu.active && !backEnd.motionObjects ) {
 		DrawNormals (input);
 	}
 	RB_SurfProfSwitch(surfProfPrev);
@@ -2867,6 +2878,7 @@ void RB_EndSurface( void ) {
 	tess.useCacheVao = qfalse;
 	tess.useInternalVao = qfalse;
 	tess.groundCover = qfalse;
+	tess.terrainMesh = qfalse;
 	tess.flora = qfalse;
 	tess.polys = qfalse;
 	tess.skelGpu.active = qfalse;

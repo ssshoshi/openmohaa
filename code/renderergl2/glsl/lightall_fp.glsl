@@ -949,7 +949,7 @@ vec4 hitCube(vec3 ray, vec3 pos, vec3 invSize, float lod, samplerCube tex)
 // and cooler in patches of two sizes. A lightall of the ground's own
 // (USE_GROUNDVARY): nothing else runs this.
 uniform vec4 u_GroundVary;  // how strong the patches, one over their size, how much of the far look, one over where it is whole
-uniform vec4 u_GroundVary2; // how far the texture is pushed, in tiles; from what slope to what it is ground to lie on
+uniform vec4 u_GroundVary2; // how far the texture is pushed, in tiles; from what slope to what it is ground to lie on; 1 where it is laid over other ground
 
 // two noises at once, of a cheaper cast than the rain's: this is run for
 // every pixel of ground
@@ -1014,6 +1014,21 @@ vec3 GroundVary(vec3 c, vec2 tc, float flat_)
 	c *= 1.0 + u_GroundVary.x * 0.9 * light;
 	c *= 1.0 + u_GroundVary.x * 0.22 * warm * vec3(1.0, 0.15, -1.0);
 	return c;
+}
+
+// How much of it shows where it is laid over other ground (tr_terrain_mesh.c):
+// share is how much of the ground round here is its, 0 to 1 across the band.
+// A ragged edge that wanders over the band, in tongues and then in crumbs, its
+// light parts (stones, blades) reaching out further than the dark between them
+float GroundLaid(float share, vec2 tc, vec3 c)
+{
+	vec2  p    = var_WetPos.xy + var_WetPos.z * vec2(0.6, 0.8);
+	float rag  = GroundNoise2(p * 0.021 + 3.7).x * 0.5 + GroundNoise2(p * 0.067 + 11.3).y * 0.3 + GroundNoise2(p * 0.23 + 5.1).x * 0.2 - 0.5;
+	vec3  mean = texture2D(u_DiffuseMap, tc, 5.0).rgb;
+	float high = clamp((dot(c, vec3(0.3, 0.59, 0.11)) / max(dot(mean, vec3(0.3, 0.59, 0.11)), 0.02) - 1.0) * 0.8, -0.5, 0.5);
+
+	share += (rag * 1.1 + high * 0.35) * 4.0 * share * (1.0 - share);
+	return smoothstep(0.3, 0.7, share);
 }
 #endif
 
@@ -1102,6 +1117,14 @@ void main()
 #endif
 	
 	float alpha = diffuse.a * var_Color.a;
+#if defined(USE_GROUNDVARY)
+	if (u_GroundVary2.w > 0.5)
+	{
+		alpha = GroundLaid(var_Color.a, texCoords, diffuse.rgb);
+		if (alpha <= 0.002)
+			discard;
+	}
+#endif
 	if (u_AlphaTest == 1)
 	{
 		if (alpha == 0.0)
