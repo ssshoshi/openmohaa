@@ -1038,6 +1038,13 @@ void main()
 	vec3 L, N, E, H;
 	float NL, NH, NE, EH, attenuation;
 
+#if defined(USE_GROUNDVARY)
+	// ground laid over other ground: where its ragged edge cannot reach
+	// (GroundLaid) there is nothing to light
+	if (u_GroundVary2.w > 0.5 && var_Color.a < 0.075)
+		discard;
+#endif
+
 #if defined(USE_LIGHT) && !defined(USE_FAST_LIGHT)
   #if defined(USE_GROUNDCOVER)
 	// Added in OPM: a tuft is lit from above as the ground it stands in is,

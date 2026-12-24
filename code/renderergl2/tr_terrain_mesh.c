@@ -1640,7 +1640,8 @@ static void TM_LayOn(const tmTop_t *t, float radius)
                         under++;
                     }
                 }
-                if (most <= 0.02f || under == num) {
+                // (GroundLaid in lightall_fp.glsl shows nothing of a share below this)
+                if (most <= 0.08f || under == num) {
                     continue;
                 }
                 // the patch whose textures those are: there may be a hole in it
