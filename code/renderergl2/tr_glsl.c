@@ -820,6 +820,22 @@ static const char *rt_glsl =
 	"	float texelWorld = (l3.x >= RT_SMALL_CODE ? 4.0 : 2.0) * d / tileTexels;\n"
 	"	return P + N * sign(dot(N, toLight)) * (1.5 * texelWorld + 0.5) - l0.xyz;\n"
 	"}\n"
+	// how much of the sun gets to P: from the screen's shadow (u_RtSunColor.w
+	// 1), or in a view with none of its own (w 2: the water's mirror, drawn
+	// before the screen's shadow is, which held the last frame's view and lit
+	// a sub pen's roof in patches) from the widest cascade, off the surface by
+	// its texels; past the cascade, lit
+	"float RtSunVis(vec3 P, vec3 N)\n"
+	"{\n"
+	"	if (u_RtSunColor.w > 1.5)\n"
+	"	{\n"
+	"		vec4 sp = u_RtSunCascadeMvp * vec4(P + N * 6.0, 1.0);\n"
+	"		if (abs(sp.w) > 0.0 && all(lessThan(abs(sp.xyz), vec3(abs(sp.w)))))\n"
+	"			return shadow2D(u_RtSunCascade, vec3(sp.xyz * (0.5 / sp.w) + vec3(0.5)) - vec3(0.0, 0.0, 0.0005));\n"
+	"		return 1.0;\n"
+	"	}\n"
+	"	return u_RtSunColor.w > 0.5 ? texture2D(u_RtSunShadow, gl_FragCoord.xy * r_FBufScale).r : 1.0;\n"
+	"}\n"
 	"vec3 RtLight(vec3 P, vec3 N, bool delta)\n"
 	"{\n"
 	"	vec3 sum   = vec3(0.0);\n"
@@ -882,9 +898,7 @@ static const char *rt_glsl =
 	"		if (ndl < 0.0) ndl *= -u_RtSurface.x;\n"
 	"		if (ndl > 0.0)\n"
 	"		{\n"
-	"			float vis = 1.0;\n"
-	"			if (u_RtSunColor.w > 0.5)\n"
-	"				vis = texture2D(u_RtSunShadow, gl_FragCoord.xy * r_FBufScale).r;\n"
+	"			float vis = RtSunVis(P, N);\n"
 	"			sum += u_RtSunColor.rgb * (ndl * vis);\n"
 	"			if (rt_specOn && dot(N, u_RtSunDir.xyz) > 0.0)\n"
 	// (w past 1: how overcast, how much of its light the rain's clouds took;
@@ -3371,6 +3385,11 @@ void GLSL_InitGPUShaders(void)
 			GLSL_SetUniformInt(&tr.waterShader, UNIFORM_SPECULARMAP, TB_SPECULARMAP);
 			GLSL_SetUniformInt(&tr.waterShader, UNIFORM_CUBEMAP, TB_CUBEMAP);
 			GLSL_SetUniformInt(&tr.waterShader, UNIFORM_WATERREFLECTMAP, TB_SHADOWMAP);
+			// the sun's two finest cascades, for its glints: on stage units the
+			// water does not use (the realtime lights' own units are bound once
+			// a view and read by everything lit after the water)
+			GLSL_SetUniformInt(&tr.waterShader, UNIFORM_SHADOWMAP, TB_NORMALMAP);
+			GLSL_SetUniformInt(&tr.waterShader, UNIFORM_SHADOWMAP2, TB_DELUXEMAP);
 
 			GLSL_FinishGPUShader(&tr.waterShader);
 

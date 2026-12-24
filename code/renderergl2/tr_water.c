@@ -2102,6 +2102,27 @@ qboolean RB_WaterDraw(shaderCommands_t *input)
     }
     GLSL_SetUniformVec4(sp, UNIFORM_WATERRIPPLES, v);
 
+    // the sun's shadow cascades, for its glints: none, the zero matrices
+    // hold nothing and the sun is everywhere (a depth image bound either way:
+    // a shadow sampler on a colour one reads nothing defined)
+    {
+        const qboolean cascades = r_sunlightMode->integer && (backEnd.viewParms.flags & VPF_USESUNLIGHT) && tr.sunShadowDepthImage[3];
+        static const mat4_t none = {0};
+        int             c;
+
+        // (on stage units: the realtime lights' units are bound once a view,
+        // and a cascade left on them lit everything drawn after the water,
+        // its mirror's view among it, with the sun's depth for shadows)
+        for (c = 0; c < 2; c++) {
+            image_t *img = cascades ? tr.sunShadowDepthImage[c] : tr.rtShadowImage[0];
+            if (img) {
+                GL_BindToTMU(img, c == 0 ? TB_NORMALMAP : TB_DELUXEMAP);
+            }
+        }
+        GLSL_SetUniformMat4(sp, UNIFORM_SHADOWMVP, cascades ? backEnd.refdef.sunShadowMvp[0] : none);
+        GLSL_SetUniformMat4(sp, UNIFORM_SHADOWMVP2, cascades ? backEnd.refdef.sunShadowMvp[1] : none);
+    }
+
     // the view under its surface, if it was drawn (R_WaterReflectView)
     if (backEnd.viewParms.waterReflect && tr.waterReflectImage) {
         VectorSet4(v, 1.0f, 0.0f, backEnd.viewParms.waterReflectShare[0], backEnd.viewParms.waterReflectShare[1]);
@@ -2293,8 +2314,11 @@ void R_WaterReflectView(drawSurf_t *drawSurfs, int numDrawSurfs)
     parms.isMirror = qtrue;
     VectorCopy(mirror.normal, parms.portalPlane.normal);
     // (a puddle's cut just over it, for the ground about it: higher, it cut
-    // off a man's boots, his reflection a gap below his feet)
-    parms.portalPlane.dist = mirror.dist + (puddles ? 2.0f : -1.0f);
+    // off a man's boots, his reflection a gap below his feet; the water's
+    // 4 under it, for the walls going down into it: cut 1 under, a wall's
+    // foot mirrored ended within a texel of the half-size image, which
+    // blended in the fog beyond it, a bright line along every waterline)
+    parms.portalPlane.dist = mirror.dist + (puddles ? 2.0f : -4.0f);
     parms.zFar             = 0.0f;
     parms.flags            = (parms.flags | VPF_NOVIEWMODEL | VPF_WATERREFLECT) & ~VPF_USESUNLIGHT;
 

@@ -1687,7 +1687,7 @@ void main()
 		// Added in OPM: the sun through the leaves, with all of it live
 		if (u_RtParams.y > 1.5 && u_RtSunDir.w > 0.5)
 			gl_FragColor.rgb += FloraThrough(u_RtSunColor.rgb, u_RtSunDir.xyz,
-				u_RtSunColor.w > 0.5 ? texture2D(u_RtSunShadow, gl_FragCoord.xy * r_FBufScale).r : 1.0,
+				RtSunVis(var_RtPos, rtNormal),
 				normalize(u_ViewOrigin - var_WetPos), rtNormal, diffuse.rgb);
   #endif
 	}
