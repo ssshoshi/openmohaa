@@ -11513,6 +11513,16 @@ Vector Actor::GunTarget(bool bNoCollision, const vec3_t position, const vec3_t f
             }
         }
 
+        // OPM: a rocket a script has him fire (aimat, with no enemy) goes where
+        //  the script aims it. Within 30 degrees of it he fired along the
+        //  barrel instead, and m1l1's first rocket went wide of the truck.
+        if (!m_Enemy) {
+            Weapon *aimWeapon = GetActiveWeapon(WEAPON_MAIN);
+            if (aimWeapon && aimWeapon->GetFireType(FIRE_PRIMARY) == FT_PROJECTILE) {
+                return centroid;
+            }
+        }
+
         aimDir = centroid - Vector(position);
         aimDir.normalize();
 
