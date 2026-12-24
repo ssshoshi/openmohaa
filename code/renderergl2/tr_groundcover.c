@@ -102,6 +102,7 @@ typedef struct {
     float lmSpan;      // texels across the patch
     int   lightmap;
     int   shader;
+    int   patch;       // of tr.world->terraPatches
 } gcTerrain_t;
 
 // what a grass shader's ground texture says about where grass grows on it
@@ -1113,6 +1114,7 @@ void R_GroundCoverLoadWorld(const byte *fileBase, dheader_t *header)
         ter->lmSpan   = p->lmapScale * 8;
         ter->lightmap = LittleShort(p->iLightMap);
         ter->shader   = slot;
+        ter->patch    = i;
     }
 
     if (!gc.numTris && !gc.numTerrain) {
@@ -2107,6 +2109,11 @@ static qboolean GC_BuildCell(gcCell_t *cell, int cellIndex, double buildStart)
             }
             tuft = &bt->tuft;
             VectorCopy(sample.xyz, tuft->root);
+            // out of the ground as it is drawn, which is not quite the ground
+            // that was looked for a clear spot on (tr_terrain_mesh.c)
+            if (type == GC_SRC_TERRAIN) {
+                R_TerrainMeshHeight(gc.terrain[index].patch, x, y, &tuft->root[2]);
+            }
             // into the ground, so no gap shows under its downhill side: the
             // steeper, the deeper
             tuft->root[2] -= 1.5f + 3.0f * sqrt(Q_max(0.0f, 1.0f - sample.normalZ * sample.normalZ)) / Q_max(sample.normalZ, 0.3f);

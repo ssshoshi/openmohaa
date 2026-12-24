@@ -725,6 +725,10 @@ qboolean R_AtmosGroundShader(const shader_t *shader)
 	if (!shader || !tr.world || shader == tr.defaultShader || shader->defaultShader || shader->isSky || shader->isWater) {
 		return qfalse;
 	}
+	// ground laid over other ground is blended there
+	if (shader->terrainBlend) {
+		return qtrue;
+	}
 	if (r_groundVariation->value <= 0.0f && r_groundFar->value <= 0.0f) {
 		return qfalse;
 	}
@@ -914,7 +918,7 @@ void R_AtmosGroundVary(const shader_t *shader, vec4_t out, vec4_t out2)
 	const qboolean terrain = shader && shader->isTerrain;
 
 	VectorSet4(out2, tiles ? atmos.groundWarp * Com_Clamp(0.0f, 2.0f, r_groundVariation->value) : 0.0f, terrain ? 0.45f : 0.85f,
-		terrain ? 0.75f : 0.95f, 0.0f);
+		terrain ? 0.75f : 0.95f, shader && shader->terrainBlend ? 1.0f : 0.0f);
 	out[0] = atmos.groundPatches * Com_Clamp(0.0f, 2.0f, r_groundVariation->value);
 	out[1] = 1.0f / atmos.groundSize;
 	out[2] = tiles ? Com_Clamp(0.0f, 1.0f, atmos.groundFar * Q_max(0.0f, r_groundFar->value)) : 0.0f;

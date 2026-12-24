@@ -777,6 +777,11 @@ typedef struct shader_s {
     // and its texture is a material, which may be laid out of true and
     // over itself at another size, not a picture laid once (R_AtmosImageTiles)
     qboolean groundTiles;
+    // Added in OPM: laid over other ground, by its vertexes' alpha, where the
+    // two meet (R_TerrainBlendShader); and the shader that is it so laid
+    qboolean terrainBlend;
+    struct shader_s *terrainBlendShader;
+    struct shader_s *terrainLayShader; // and over what is built on the ground
 } shader_t;
 
 enum
@@ -1494,6 +1499,7 @@ typedef enum {
     SF_TERRAIN_PATCH,
     SF_GROUNDCOVER,
     SF_WIRES,
+    SF_TERRAIN_MESH, // Added in OPM: the smooth terrain (tr_terrain_mesh.c)
 	SF_NUM_SURFACE_TYPES,
 	SF_MAX = 0x7fffffff			// ensures that sizeof( surfaceType_t ) == sizeof( int )
 } surfaceType_t;
@@ -1814,6 +1820,14 @@ typedef struct srfTerrain_s {
     float lmapX;
     float lmapY;
 } srfTerrain_t;
+
+// Added in OPM: a texture's part of a patch of the smooth terrain, at one LOD
+typedef struct srfTerrainMesh_s {
+    surfaceType_t surfaceType;
+    int           firstIndex, numIndexes;
+    int           baseVertex, numVerts;
+    int           dlightBits;
+} srfTerrainMesh_t;
 
 typedef struct cTerraPatchUnpacked_s {
     srfTerrain_t drawinfo;
@@ -3795,6 +3809,8 @@ typedef struct shaderCommands_s
 	// only their counts, and the vertex program sways them (time, draw
 	// distance, wind)
 	qboolean    groundCover;
+	// Added in OPM: the batch is patches of the smooth terrain, on the card (tr_terrain_mesh.c)
+	qboolean    terrainMesh;
 	qboolean    terrain;    // Added in OPM: a terrain patch is in the batch (lamp shadows draw its one side)
 	vec4_t      groundCoverParams;
 
@@ -4311,6 +4327,19 @@ void R_GroundCoverLoadWorld(const byte *fileBase, dheader_t *header);
 void R_HedgesRegisterCvars(void);
 int  R_HedgesFind(const byte *fileBase, dheader_t *header, int room);
 void R_HedgesTake(cStaticModelUnpacked_t *out);
+
+// tr_terrain_mesh.c: the terrain as a smooth, fine mesh (Added in OPM)
+void     R_TerrainMeshBuild(void);
+void     R_TerrainMeshFree(void);
+qboolean R_TerrainMeshActive(void);
+void     R_TerrainMeshMark(const cTerraPatchUnpacked_t *patch);
+void     R_TerrainMeshAddSurfaces(void);
+qboolean R_TerrainMeshHeight(int patch, float x, float y, float *z);
+void     RB_SurfaceTerrainMesh(void *surface);
+void     RB_TerrainMeshBindVao(void);
+void     RB_TerrainMeshDrawElements(void);
+shader_t *R_TerrainBlendShader(shader_t *base);
+shader_t *R_TerrainLayShader(shader_t *base);
 
 // tr_wires.c: the maps' overhead wires, as wires (Added in OPM)
 void R_WiresRegisterCvars(void);

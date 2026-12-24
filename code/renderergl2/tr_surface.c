@@ -65,7 +65,8 @@ void RB_CheckOverflow( int verts, int indexes ) {
 
 void RB_CheckVao(vao_t *vao)
 {
-	if (vao != glState.currentVao)
+	// (Added in OPM: a batch of the smooth terrain is bound when it is drawn)
+	if (vao != glState.currentVao || tess.terrainMesh)
 	{
 		RB_EndSurface();
 		RB_BeginSurface(tess.shader, tess.fogNum, tess.cubemapIndex);
@@ -1395,6 +1396,87 @@ RB_SurfaceMarkFragment
 */
 #define MARK_FRAGMENT_LIFT 0.25f // units off the surface, towards the view
 
+/*
+Added in OPM: a mark on the smooth terrain (tr_terrain_mesh.c), which was cut to
+the flat triangles the game collides with: in pieces small enough to lie on the
+curve.
+*/
+#define MARK_GROUND_PIECE 12.0f
+#define MARK_GROUND_LIFT  0.5f
+#define MARK_GROUND_MAX   10
+
+static void RB_SurfaceMarkOnGround(const srfMarkFragment_t *p)
+{
+	int i, j, k, n, tri;
+
+	for (tri = 0; tri < p->numVerts - 2; tri++) {
+		const polyVert_t *v[3];
+		int16_t           iNormal[4];
+		vec3_t            e1, e2, normal;
+		float             longest = 0;
+
+		v[0] = &p->verts[0];
+		v[1] = &p->verts[tri + 1];
+		v[2] = &p->verts[tri + 2];
+		for (i = 0; i < 3; i++) {
+			longest = Q_max(longest, Distance(v[i]->xyz, v[(i + 1) % 3]->xyz));
+		}
+		n = Com_Clamp(1, MARK_GROUND_MAX, ceil(longest / MARK_GROUND_PIECE));
+
+		RB_CHECKOVERFLOW((n + 1) * (n + 2) / 2, n * n * 3);
+
+		VectorSubtract(v[1]->xyz, v[0]->xyz, e1);
+		VectorSubtract(v[2]->xyz, v[0]->xyz, e2);
+		CrossProduct(e1, e2, normal);
+		if (VectorNormalize(normal) == 0) {
+			continue;
+		}
+		if (DotProduct(backEnd.ori.viewOrigin, normal) < DotProduct(v[0]->xyz, normal)) {
+			VectorNegate(normal, normal);
+		}
+		R_VaoPackNormal(iNormal, normal);
+
+		// rows from the first corner to the side across from it
+		for (i = 0; i <= n; i++) {
+			for (j = 0; j <= i; j++) {
+				const int   out = tess.numVertexes + i * (i + 1) / 2 + j;
+				const float w2 = (float)j / n, w1 = (float)(i - j) / n, w0 = 1.0f - w1 - w2;
+				float       z;
+
+				for (k = 0; k < 3; k++) {
+					tess.xyz[out][k] = v[0]->xyz[k] * w0 + v[1]->xyz[k] * w1 + v[2]->xyz[k] * w2;
+				}
+				if (R_TerrainMeshHeight(p->iIndex - 1, tess.xyz[out][0], tess.xyz[out][1], &z)) {
+					tess.xyz[out][2] = z;
+				}
+				VectorMA(tess.xyz[out], MARK_GROUND_LIFT, normal, tess.xyz[out]);
+				VectorCopy4(iNormal, tess.normal[out]);
+				for (k = 0; k < 2; k++) {
+					tess.texCoords[out][k] = v[0]->st[k] * w0 + v[1]->st[k] * w1 + v[2]->st[k] * w2;
+				}
+				for (k = 0; k < 4; k++) {
+					tess.color[out][k] = (v[0]->modulate[k] * w0 + v[1]->modulate[k] * w1 + v[2]->modulate[k] * w2) * 65535 / 255;
+				}
+			}
+		}
+		for (i = 0; i < n; i++) {
+			for (j = 0; j <= i; j++) {
+				const int a = tess.numVertexes + i * (i + 1) / 2 + j, b = tess.numVertexes + (i + 1) * (i + 2) / 2 + j;
+
+				tess.indexes[tess.numIndexes++] = a;
+				tess.indexes[tess.numIndexes++] = b;
+				tess.indexes[tess.numIndexes++] = b + 1;
+				if (j < i) {
+					tess.indexes[tess.numIndexes++] = a;
+					tess.indexes[tess.numIndexes++] = b + 1;
+					tess.indexes[tess.numIndexes++] = a + 1;
+				}
+			}
+		}
+		tess.numVertexes += (n + 1) * (n + 2) / 2;
+	}
+}
+
 void RB_SurfaceMarkFragment(srfMarkFragment_t* p) {
 	int i;
 	int numv;
@@ -1407,6 +1489,12 @@ void RB_SurfaceMarkFragment(srfMarkFragment_t* p) {
 	// marks are; without its normal it took whatever the last surface left
 	// in tess.normal, and flickered as the view changed
 	RB_BeginPolyBatch(p->verts, p->numVerts);
+
+	if (p->iIndex > 0 && R_TerrainMeshActive())
+	{
+		RB_SurfaceMarkOnGround(p);
+		return;
+	}
 
 	if (p->iIndex <= 0 || R_TerrainHeightForPoly(&tr.world->terraPatches[p->iIndex - 1], p->verts, p->numVerts))
 	{
@@ -1684,5 +1772,6 @@ void (*rb_surfaceTable[SF_NUM_SURFACE_TYPES])( void *) = {
     (void(*)(void*))RB_DrawTerrainTris,		// SF_TERRAIN_PATCH
     (void(*)(void*))RB_SurfaceGroundCover,	// SF_GROUNDCOVER
     (void(*)(void*))RB_SurfaceWires,		// SF_WIRES
+    (void(*)(void*))RB_SurfaceTerrainMesh,	// SF_TERRAIN_MESH
     //=========================
 };
