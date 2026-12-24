@@ -781,6 +781,7 @@ typedef struct shader_s {
     // two meet (R_TerrainBlendShader); and the shader that is it so laid
     qboolean terrainBlend;
     struct shader_s *terrainBlendShader;
+    struct shader_s *terrainLayShader; // and over what is built on the ground
 } shader_t;
 
 enum
@@ -4338,6 +4339,7 @@ void     RB_SurfaceTerrainMesh(void *surface);
 void     RB_TerrainMeshBindVao(void);
 void     RB_TerrainMeshDrawElements(void);
 shader_t *R_TerrainBlendShader(shader_t *base);
+shader_t *R_TerrainLayShader(shader_t *base);
 
 // tr_wires.c: the maps' overhead wires, as wires (Added in OPM)
 void R_WiresRegisterCvars(void);

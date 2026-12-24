@@ -3818,7 +3818,7 @@ static shader_t *GeneratePermanentShader( void ) {
 
 /*
 =================
-R_TerrainBlendShader
+R_TerrainOverShader
 
 Added in OPM: a ground shader as it is laid over other ground where the two
 meet: blended by its vertexes' alpha, which the ground's lightall makes a ragged
@@ -3826,11 +3826,11 @@ edge of. Drawn after the opaque ground it is laid on, and as opaque as that to
 all that comes after. (tr_terrain_mesh.c)
 =================
 */
-shader_t *R_TerrainBlendShader( shader_t *base ) {
+static shader_t *R_TerrainOverShader( shader_t *base, struct shader_s **made, qboolean onBuilt ) {
 	shader_t *blend;
 
-	if ( base->terrainBlendShader ) {
-		return base->terrainBlendShader;
+	if ( *made ) {
+		return *made;
 	}
 
 	shader = *base;
@@ -3840,6 +3840,7 @@ shader_t *R_TerrainBlendShader( shader_t *base ) {
 	shader.next = NULL;
 	shader.remappedShader = NULL;
 	shader.terrainBlend = qtrue;
+	shader.polygonOffset = onBuilt;
 	shader.vertexAttribs |= ATTR_COLOR;
 	stages[0].stateBits &= ~( GLS_SRCBLEND_BITS | GLS_DSTBLEND_BITS | GLS_DEPTHMASK_TRUE | GLS_ATEST_BITS | GLS_DEPTHFUNC_BITS );
 	stages[0].stateBits |= GLS_SRCBLEND_SRC_ALPHA | GLS_DSTBLEND_ONE_MINUS_SRC_ALPHA;
@@ -3847,9 +3848,18 @@ shader_t *R_TerrainBlendShader( shader_t *base ) {
 
 	blend = GeneratePermanentShader();
 	if ( blend != tr.defaultShader ) {
-		base->terrainBlendShader = blend;
+		*made = blend;
 	}
 	return blend;
+}
+
+shader_t *R_TerrainBlendShader( shader_t *base ) {
+	return R_TerrainOverShader( base, &base->terrainBlendShader, qfalse );
+}
+
+// (over a road, whose triangles its own are cut from: a little nearer than they)
+shader_t *R_TerrainLayShader( shader_t *base ) {
+	return R_TerrainOverShader( base, &base->terrainLayShader, qtrue );
 }
 
 /*
